@@ -23,6 +23,11 @@ class MainActivity : ComponentActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private data class Pending(val method: String, val id: Int, val args: JSONObject)
     private var pending: Pending? = null
+    private var imageFileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
+    private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        imageFileCallback?.onReceiveValue(uri?.let { arrayOf(it) })
+        imageFileCallback = null
+    }
 
     private val treePicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val request = pending
@@ -94,7 +99,18 @@ class MainActivity : ComponentActivity() {
             settings.allowContentAccess = true
             settings.javaScriptCanOpenWindowsAutomatically = false
             settings.mediaPlaybackRequiresUserGesture = false
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(
+                    webView: WebView?,
+                    filePathCallback: android.webkit.ValueCallback<Array<Uri>>?,
+                    fileChooserParams: FileChooserParams?
+                ): Boolean {
+                    if (imageFileCallback != null) return false
+                    imageFileCallback = filePathCallback
+                    imagePicker.launch("image/*")
+                    return true
+                }
+            }
             webViewClient = WebViewClient()
             addJavascriptInterface(NativeBridge(), "AndroidApp")
         }
