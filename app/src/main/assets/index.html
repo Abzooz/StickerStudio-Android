@@ -233,6 +233,21 @@
   .confirm-no{background:#232C4D; color:#C7D2FE; border:1.5px solid var(--line)}
   @media (orientation: landscape){ .grid{grid-template-columns:repeat(var(--cols,4), minmax(0,1fr))} }
   @media (prefers-reduced-motion: reduce){ .spinner{animation:none} *{transition:none !important} }
+
+.download-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.download-input{width:100%;min-height:52px;border:1px solid var(--line);border-radius:12px;background:#121830;color:var(--ink);padding:12px;direction:ltr;text-align:left}
+.download-progress{height:10px;border-radius:99px;background:#10172f;border:1px solid var(--line);overflow:hidden}
+.download-progress>div{height:100%;width:0;background:var(--accent);transition:width .2s}
+.download-log{max-height:220px;overflow:auto;background:#121830;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:13px;color:var(--muted);white-space:pre-wrap}
+.settings-row{display:flex;align-items:center;gap:10px;min-height:46px}
+.settings-row .settings-value{flex:1;min-width:0;color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modal-backdrop{position:fixed;inset:0;z-index:2100;background:rgba(3,6,16,.72);display:grid;place-items:center;padding:16px}
+.modal-card{width:min(360px,94vw);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
+.modal-card input{width:100%;min-height:46px;border:1px solid var(--line);border-radius:10px;background:#121830;color:var(--ink);padding:10px;direction:ltr}
+#globalSettingsBtn{position:fixed;bottom:18px;inset-inline-end:14px;z-index:1000;width:52px;height:52px;border-radius:50%;background:var(--accent);color:#fff;border:0;box-shadow:0 8px 20px rgba(255,77,94,.35);display:grid;place-items:center}
+#globalSettingsBtn svg{width:24px;height:24px}
+#settingsSortPopup{position:fixed;inset:0;z-index:2000;background:rgba(3,6,16,.72);display:grid;place-items:center;padding:16px}
+#settingsSortPopup .modal-card{max-height:85vh;overflow:auto}
 </style>
 </head>
 <body>
@@ -295,6 +310,21 @@
     </div>
     <div id="favList"></div>
     <p id="favEmpty" class="fav-empty">ما فيه مجلدات مفضلة بعد. افتح مجلد واضغط النجمة عشان يضاف هنا.</p>
+  </section>
+</main>
+
+<!-- ===== تحميل ملصقات تيليجرام ===== -->
+<main id="telegramView" class="folder-view" hidden>
+  <div class="bar"><button type="button" class="icon-btn" id="telegramBackBtn" aria-label="رجوع">←</button><div class="info-text"><div class="info-name">تحميل ملصقات تيليجرام</div></div></div>
+  <section class="download-card">
+    <b>الصق رابط حزمة الملصقات</b>
+    <input class="download-input" id="telegramLinkInput" type="url" placeholder="https://t.me/addstickers/..." autocomplete="off">
+    <button type="button" class="big-btn" id="telegramStartBtn" style="background:var(--accent);color:#fff">بدء التحميل</button>
+    <div id="telegramProgressWrap" hidden>
+      <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px"><b id="telegramProgressLabel">جاري الاتصال...</b><b id="telegramProgressPct">0%</b></div>
+      <div class="download-progress"><div id="telegramProgressBar"></div></div>
+    </div>
+    <div id="telegramLog" class="download-log" hidden></div>
   </section>
 </main>
 
@@ -394,11 +424,13 @@
     <button type="button" class="popup-item settings-sort-item" data-sort="date-asc">بالتاريخ الاقدم<span class="tick" hidden>✓</span></button>
   </div>
   <div class="bar" style="flex-direction:column;align-items:stretch;gap:8px">
-    <b>مجلد الحفظ</b>
-    <div style="display:flex;align-items:center;gap:10px">
-      <span id="saveFolderName" style="flex:1;color:var(--muted);font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">غير محدد — سيُسأل عند الحفظ</span>
-      <button type="button" class="mini-btn" id="pickSaveFolderBtn">اختيار مجلد</button>
-    </div>
+    <b>رمز التوكن</b><div class="settings-row"><span class="settings-value" id="tokenStatus">غير مضاف</span><span id="tokenCheck" hidden style="color:#4ADE80;font-weight:900">✓</span><button type="button" class="mini-btn" id="setTokenBtn">إضافة / تعديل</button></div>
+  </div>
+  <div class="bar" style="flex-direction:column;align-items:stretch;gap:8px">
+    <b>مجلد حفظ التحرير</b><div class="settings-row"><span id="saveFolderName" class="settings-value">غير محدد</span><button type="button" class="mini-btn" id="pickSaveFolderBtn">اختيار مجلد</button></div>
+  </div>
+  <div class="bar" style="flex-direction:column;align-items:stretch;gap:8px">
+    <b>مجلد حفظ الملصقات المحمّلة</b><div class="settings-row"><span id="downloadFolderName" class="settings-value">غير محدد</span><button type="button" class="mini-btn" id="pickDownloadFolderBtn">اختيار مجلد</button></div>
   </div>
 </main>
 
@@ -574,6 +606,7 @@
 
 <input id="dirInput" type="file" webkitdirectory directory multiple accept=".json,application/json" hidden>
 
+<div id="tokenModal" class="modal-backdrop" hidden><div class="modal-card"><b>إضافة رمز توكن تيليجرام</b><input id="tokenInput" type="password" placeholder="ألصق الرمز هنا" autocomplete="off"><div style="display:flex;gap:8px"><button type="button" class="mini-btn" id="saveTokenBtn" style="flex:1">حفظ</button><button type="button" class="mini-btn ghost" id="cancelTokenBtn" style="flex:1">إلغاء</button></div></div></div>
 <div id="toast" class="toast" hidden><span class="toast-check">✓</span><span id="toastText"></span></div>
 
 <div id="confirmOverlay" class="confirm-overlay" hidden>
@@ -592,7 +625,7 @@
 (function(){
 "use strict";
 var $ = function(s){ return document.querySelector(s); };
-var startView = $("#startView"), folderView = $("#folderView"), singleView = $("#singleView"), settingsView = $("#settingsView");
+var startView = $("#startView"), folderView = $("#folderView"), singleView = $("#singleView"), settingsView = $("#settingsView"), telegramView = $("#telegramView");
 var gridEl = $("#grid"), sentinelEl = $("#sentinel"), statusEl = $("#statusMsg");
 var dirInput = $("#dirInput");
 var folderNameEl = $("#folderName"), fileCountEl = $("#fileCount");
@@ -628,8 +661,14 @@ var singleFolderNameEl = $("#singleFolderName"), singleFileNameEl = $("#singleFi
 var EDIT_APP_PACKAGE = "";
 /* ===== جسر التطبيق الأصلي (يعمل فقط داخل تطبيق الأندرويد) ===== */
 var NATIVE = typeof window.AndroidApp !== "undefined" && !!window.AndroidApp && typeof window.AndroidApp.call === "function";
-var nativeCbs = {}, nativeCbSeq = 1;
+var nativeCbs = {}, nativeCbSeq = 1, telegramProgressId = 0;
 var currentRootUri = null;
+window.__nativeProgress = function(id, percent, message){
+  if(id !== telegramProgressId) return;
+  var p=Math.max(0,Math.min(100,Number(percent)||0));
+  $("#telegramProgressBar").style.width=p+"%"; $("#telegramProgressPct").textContent=p+"%"; $("#telegramProgressLabel").textContent=message||"جاري التحميل...";
+  var log=$("#telegramLog"); log.hidden=false; log.textContent+=(log.textContent?"\\n":"")+message+" — "+p+"%"; log.scrollTop=log.scrollHeight;
+};
 window.__nativeResult = function(id, ok, payload){
   var cb = nativeCbs[id]; if(!cb) return;
   delete nativeCbs[id];
@@ -2704,7 +2743,27 @@ $("#galleryBackBtn").addEventListener("click", function(){
   if(history.state && history.state.view === "galleryHome") history.back();
 });
 $("#homeSettingsBtn").addEventListener("click", function(){ openSettings(true, "start"); });
-$("#downloadBtn").addEventListener("click", function(){ showToast("قريباً — قسم تحميل الملصقات يُضاف لاحقاً"); });
+$("#downloadBtn").addEventListener("click", function(){
+  startView.hidden=true; folderView.hidden=true; settingsView.hidden=true; singleView.hidden=true; editorView.hidden=true; telegramView.hidden=false;
+  $("#telegramLinkInput").value=""; $("#telegramLog").textContent=""; $("#telegramLog").hidden=true; $("#telegramProgressWrap").hidden=true;
+  if(!lsGet("lottie-telegram-token")) showToast("أضف رمز التوكن أولاً من الإعدادات");
+  try{history.pushState({view:"telegram"},"",location.href);}catch(e){}
+});
+$("#telegramBackBtn").addEventListener("click",function(){telegramView.hidden=true;goStart();});
+$("#telegramStartBtn").addEventListener("click",function(){
+  var link=$("#telegramLinkInput").value.trim(), token=lsGet("lottie-telegram-token"), folder=null;
+  if(!token){showToast("أضف رمز التوكن أولاً من الإعدادات");return;}
+  if(!/^https?:\\/\\/(www\\.)?t\\.me\\/addstickers\\/[A-Za-z0-9_]+\\/?$/i.test(link)){showToast("رابط حزمة تيليجرام غير صحيح");return;}
+  try{folder=JSON.parse(lsGet("lottie-native-downloadfolder")||"null");}catch(e){}
+  if(!folder||!folder.uri){showToast("اختر مجلد حفظ الملصقات المحمّلة من الإعدادات");return;}
+  $("#telegramProgressWrap").hidden=false; $("#telegramLog").hidden=false; $("#telegramLog").textContent="";
+  $("#telegramProgressBar").style.width="0%"; $("#telegramProgressPct").textContent="0%"; $("#telegramProgressLabel").textContent="بدء الاتصال بتيليجرام...";
+  telegramProgressId=nativeCbSeq;
+  nativeCall("downloadTelegramPack",{link:link,token:token,folderUri:folder.uri}).then(function(result){
+    $("#telegramProgressBar").style.width="100%"; $("#telegramProgressPct").textContent="100%"; $("#telegramProgressLabel").textContent="اكتمل التحميل";
+    $("#telegramLog").textContent+="\\nتم حفظ "+(result.count||0)+" ملف JSON."; showToast("اكتمل تنزيل الحزمة");
+  }).catch(function(err){$("#telegramProgressLabel").textContent="تعذر إكمال التحميل";$("#telegramLog").textContent+="\\nخطأ: "+(err.message||"تعذر التحميل");showToast(err.message||"تعذر التحميل");});
+});
 $("#convertBtn").addEventListener("click", function(){ showToast("قريباً — قسم تحويل الملصقات يُضاف لاحقاً"); });
 $("#pickSaveFolderBtn").addEventListener("click", function(){
   if(NATIVE){
@@ -2873,6 +2932,14 @@ $("#editorSaveBtn").addEventListener("click", saveEditorOriginal);
 $("#editorCopyBtn").addEventListener("click", saveEditorCopy);
 $("#editorShareBtn").addEventListener("click", shareEdited);
 
+
+$("#setTokenBtn").addEventListener("click",function(){$("#tokenInput").value=lsGet("lottie-telegram-token")||"";$("#tokenModal").hidden=false;});
+$("#cancelTokenBtn").addEventListener("click",function(){$("#tokenModal").hidden=true;});
+$("#saveTokenBtn").addEventListener("click",function(){var t=$("#tokenInput").value.trim();if(!t){showToast("أدخل رمز التوكن أولاً");return;}lsSet("lottie-telegram-token",t);$("#tokenModal").hidden=true;updateTokenStatus();showToast("تم حفظ رمز التوكن");});
+function updateTokenStatus(){var ok=!!lsGet("lottie-telegram-token");$("#tokenStatus").textContent=ok?"تم حفظ رمز التوكن":"غير مضاف";$("#tokenCheck").hidden=!ok;}
+$("#pickDownloadFolderBtn").addEventListener("click",function(){if(!NATIVE){showToast("اختيار المجلد متاح داخل تطبيق أندرويد");return;}nativeCall("pickSaveFolder",{}).then(function(r){if(r&&r.uri){lsSet("lottie-native-downloadfolder",JSON.stringify({uri:r.uri,name:r.name}));$("#downloadFolderName").textContent=r.name||"مجلد التحميل";showToast("تم اختيار مجلد التحميل");}}).catch(function(){showToast("تعذر اختيار مجلد التحميل");});});
+function updateDownloadFolderLabel(){var f=null;try{f=JSON.parse(lsGet("lottie-native-downloadfolder")||"null");}catch(e){}$("#downloadFolderName").textContent=f&&f.name?f.name:"غير محدد";}
+
 /* مكشوفة للاختبار فقط */
 window.__loadFiles = loadFiles;
 window.__getItems = function(){ return items; };
@@ -2896,5 +2963,7 @@ applyGridDims();
 window.addEventListener("resize", function(){ applyGridDims(false); });
 })();
 </script>
+<button type="button" class="icon-btn" id="globalSettingsBtn" aria-label="الإعدادات" title="الإعدادات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
+<script>document.getElementById("globalSettingsBtn").addEventListener("click",function(){if(typeof openSettings==="function")openSettings(true,"start");});</script>
 </body>
 </html>
