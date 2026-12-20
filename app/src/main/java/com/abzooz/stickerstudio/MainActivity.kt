@@ -446,7 +446,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun queryName(uri: Uri): String? {
-        return DocumentFile.fromSingleUri(this, uri)?.name
+        DocumentFile.fromSingleUri(this, uri)?.name?.takeIf { it.isNotBlank() }?.let { return it }
+        return try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (index >= 0 && cursor.moveToFirst()) cursor.getString(index)?.takeIf { it.isNotBlank() } else null
+            } ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        }
     }
 
     private fun copyInto(sourceUri: Uri, destination: DocumentFile, requestedName: String): Boolean {
