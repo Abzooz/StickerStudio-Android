@@ -206,6 +206,8 @@ class MainActivity : ComponentActivity() {
                             "shareFiles" -> shareFiles(callbackId, args.optJSONArray("uris") ?: JSONArray())
                             "shareTextFile" -> shareTextFile(callbackId, args.optString("name", "edited.json"), args.optString("content", ""))
                             "downloadTelegramPack" -> downloadTelegramPack(callbackId, args.optString("link"), args.optString("token"), args.optString("folderUri"))
+                            "checkPackHistory" -> checkPackHistory(callbackId, args.optString("folderUri"), args.optString("link"))
+                            "savePackHistory" -> savePackHistory(callbackId, args.optString("folderUri"), args.optString("link"), args.optInt("count"))
                             else -> fail(callbackId, "عملية غير مدعومة: " + method)
                         }
                     } catch (e: Exception) {
@@ -216,6 +218,73 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+
+
+    private fun historyFile(folderUri: String): DocumentFile {
+        val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
+            ?: throw IllegalStateException("مجلد السجلات غير متاح")
+        return root.findFile("download-history.json")
+            ?: root.createFile("application/json", "download-history.json")
+            ?: throw IllegalStateException("تعذر إنشاء ملف سجل التحميلات")
+    }
+
+    private fun readHistory(folderUri: String): JSONArray {
+        val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
+            ?: throw IllegalStateException("مجلد السجلات غير متاح")
+        val file = root.findFile("download-history.json") ?: return JSONArray()
+        val raw = contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "[]"
+        return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+    }
+
+    private fun normalizedPackLink(link: String): String {
+        return link.trim().lowercase().trimEnd('/')
+    }
+
+    private fun checkPackHistory(id: Int, folderUri: String, link: String) {
+        try {
+            if (folderUri.isBlank()) throw IllegalArgumentException("اختر مجلد حفظ السجلات من الإعدادات")
+            val key = normalizedPackLink(link)
+            val history = readHistory(folderUri)
+            var exists = false
+            for (i in 0 until history.length()) {
+                if (normalizedPackLink(history.optJSONObject(i)?.optString("link") ?: "") == key) {
+                    exists = true
+                    break
+                }
+            }
+            success(id, JSONObject().put("exists", exists))
+        } catch (e: Exception) {
+            fail(id, e.message ?: "تعذر قراءة سجل التحميلات")
+        }
+    }
+
+    private fun savePackHistory(id: Int, folderUri: String, link: String, count: Int) {
+        try {
+            if (folderUri.isBlank()) throw IllegalArgumentException("مجلد السجلات غير محدد")
+            val history = readHistory(folderUri)
+            val key = normalizedPackLink(link)
+            val record = JSONObject()
+                .put("link", key)
+                .put("packName", key.substringAfterLast('/'))
+                .put("count", count)
+                .put("downloadedAt", System.currentTimeMillis())
+            var replaced = false
+            for (i in 0 until history.length()) {
+                if (normalizedPackLink(history.optJSONObject(i)?.optString("link") ?: "") == key) {
+                    history.put(i, record)
+                    replaced = true
+                    break
+                }
+            }
+            if (!replaced) history.put(record)
+            val file = historyFile(folderUri)
+            contentResolver.openOutputStream(file.uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(history.toString(2)) }
+                ?: throw IllegalStateException("تعذر حفظ سجل الحزمة")
+            success(id, JSONObject().put("ok", true).put("records", history.length()))
+        } catch (e: Exception) {
+            fail(id, e.message ?: "تعذر حفظ سجل التحميلات")
+        }
+    }
 
     private fun downloadTelegramPack(id: Int, link: String, token: String, folderUri: String) {
         var connection: HttpURLConnection? = null
