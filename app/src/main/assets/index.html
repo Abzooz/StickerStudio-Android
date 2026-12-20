@@ -436,6 +436,9 @@
   <div class="bar" style="flex-direction:column;align-items:stretch;gap:8px">
     <b>مجلد حفظ الملصقات المحمّلة</b><div class="settings-row"><span id="downloadFolderName" class="settings-value">غير محدد</span><button type="button" class="mini-btn" id="pickDownloadFolderBtn">اختيار مجلد</button></div>
   </div>
+  <div class="bar" style="flex-direction:column;align-items:stretch;gap:8px">
+    <b>مجلد حفظ السجلات</b><div class="settings-row"><span id="logFolderName" class="settings-value">غير محدد</span><button type="button" class="mini-btn" id="pickLogFolderBtn">اختيار مجلد</button></div>
+  </div>
 </main>
 
 <!-- ===== عرض ملف واحد ===== -->
@@ -610,7 +613,14 @@
 
 <input id="dirInput" type="file" webkitdirectory directory multiple accept=".json,application/json" hidden>
 
-<div id="tokenModal" class="modal-backdrop" hidden><div class="modal-card"><b>إضافة رمز توكن تيليجرام</b><input id="tokenInput" type="password" placeholder="ألصق الرمز هنا" autocomplete="off"><div style="display:flex;gap:8px"><button type="button" class="mini-btn" id="saveTokenBtn" style="flex:1">حفظ</button><button type="button" class="mini-btn ghost" id="cancelTokenBtn" style="flex:1">إلغاء</button></div></div></div>
+<div id="tokenModal" class="modal-backdrop" hidden><div class="modal-card"><b>إضافة رمز توكن تيليجرام</b><input id="tokenInput" type="password" placeholder="ألصق الرمز هنا" autocomplete="off"><div style="display:flex;gap:8px"><button type="button" class="mini-btn" id="saveTokenBtn" style="flex:1">حفظ</button><button type="button" class="mini-btn ghost" id="cancelTokenBtn" style="flex:1">إلغاء</button></div></div>
+<div id="duplicatePackModal" class="modal-backdrop" hidden>
+  <div class="modal-card">
+    <b>تأكيد إعادة التحميل</b>
+    <div>لقد قمت بتحميل هذه الحزمة من قبل. هل تريد تحميلها من جديد؟</div>
+    <div style="display:flex;gap:8px"><button type="button" class="mini-btn" id="duplicateYes" style="flex:1">نعم، أعد التحميل</button><button type="button" class="mini-btn ghost" id="duplicateNo" style="flex:1">إلغاء</button></div>
+  </div>
+</div></div>
 <div id="toast" class="toast" hidden><span class="toast-check">✓</span><span id="toastText"></span></div>
 
 <div id="confirmOverlay" class="confirm-overlay" hidden>
@@ -2755,18 +2765,27 @@ $("#downloadBtn").addEventListener("click", function(){
 });
 $("#telegramBackBtn").addEventListener("click",function(){telegramView.hidden=true;goStart();});
 $("#telegramStartBtn").addEventListener("click",function(){
-  var link=$("#telegramLinkInput").value.trim(), token=lsGet("lottie-telegram-token"), folder=null;
+  var link=$("#telegramLinkInput").value.trim(), token=lsGet("lottie-telegram-token"), folder=null, logs=null;
   if(!token){showToast("أضف رمز التوكن أولاً من الإعدادات");return;}
   if(!/^https?:\\/\\/(www\\.)?t\\.me\\/addstickers\\/[A-Za-z0-9_]+\\/?$/i.test(link)){showToast("رابط حزمة تيليجرام غير صحيح");return;}
-  try{folder=JSON.parse(lsGet("lottie-native-downloadfolder")||"null");}catch(e){}
+  try{folder=JSON.parse(lsGet("lottie-native-downloadfolder")||"null");logs=JSON.parse(lsGet("lottie-native-logfolder")||"null");}catch(e){}
   if(!folder||!folder.uri){showToast("اختر مجلد حفظ الملصقات المحمّلة من الإعدادات");return;}
-  $("#telegramProgressWrap").hidden=false; $("#telegramLog").hidden=false; $("#telegramLog").textContent="";
-  $("#telegramProgressBar").style.width="0%"; $("#telegramProgressPct").textContent="0%"; $("#telegramProgressLabel").textContent="بدء الاتصال بتيليجرام...";
-  telegramProgressId=nativeCbSeq;
-  nativeCall("downloadTelegramPack",{link:link,token:token,folderUri:folder.uri}).then(function(result){
-    $("#telegramProgressBar").style.width="100%"; $("#telegramProgressPct").textContent="100%"; $("#telegramProgressLabel").textContent="اكتمل التحميل";
-    $("#telegramLog").textContent+="\\nتم حفظ "+(result.count||0)+" ملف JSON."; showToast("اكتمل تنزيل الحزمة");
-  }).catch(function(err){$("#telegramProgressLabel").textContent="تعذر إكمال التحميل";$("#telegramLog").textContent+="\\nخطأ: "+(err.message||"تعذر التحميل");showToast(err.message||"تعذر التحميل");});
+  if(!logs||!logs.uri){showToast("اختر مجلد حفظ السجلات من الإعدادات");return;}
+  function beginDownload(){
+    $("#duplicatePackModal").hidden=true;
+    $("#telegramProgressWrap").hidden=false;$("#telegramLog").hidden=false;$("#telegramLog").textContent="";
+    $("#telegramProgressBar").style.width="0%";$("#telegramProgressPct").textContent="0%";$("#telegramProgressLabel").textContent="بدء الاتصال بتيليجرام...";
+    telegramProgressId=nativeCbSeq;
+    nativeCall("downloadTelegramPack",{link:link,token:token,folderUri:folder.uri}).then(function(result){
+      $("#telegramProgressBar").style.width="100%";$("#telegramProgressPct").textContent="100%";$("#telegramProgressLabel").textContent="اكتمل التحميل";
+      $("#telegramLog").textContent+="\\nتم حفظ "+(result.count||0)+" ملف JSON.";
+      return nativeCall("savePackHistory",{folderUri:logs.uri,link:link,count:result.count||0}).then(function(){showToast("اكتمل تنزيل الحزمة وحُفظ سجلها");});
+    }).catch(function(err){$("#telegramProgressLabel").textContent="تعذر إكمال التحميل";$("#telegramLog").textContent+="\\nخطأ: "+(err.message||"تعذر التحميل");showToast(err.message||"تعذر التحميل");});
+  }
+  nativeCall("checkPackHistory",{folderUri:logs.uri,link:link}).then(function(result){
+    if(result&&result.exists){$("#duplicatePackModal").hidden=false;$("#duplicateYes").onclick=beginDownload;$("#duplicateNo").onclick=function(){$("#duplicatePackModal").hidden=true;};}
+    else beginDownload();
+  }).catch(function(){showToast("تعذر قراءة سجل التحميلات");});
 });
 $("#convertBtn").addEventListener("click", function(){ showToast("قريباً — قسم تحويل الملصقات يُضاف لاحقاً"); });
 $("#pickSaveFolderBtn").addEventListener("click", function(){
@@ -2946,6 +2965,12 @@ $("#saveTokenBtn").addEventListener("click",function(){var t=$("#tokenInput").va
 function updateTokenStatus(){var ok=!!lsGet("lottie-telegram-token");$("#tokenStatus").textContent=ok?"تم حفظ رمز التوكن":"غير مضاف";$("#tokenCheck").hidden=!ok;}
 $("#pickDownloadFolderBtn").addEventListener("click",function(){if(!NATIVE){showToast("اختيار المجلد متاح داخل تطبيق أندرويد");return;}nativeCall("pickSaveFolder",{}).then(function(r){if(r&&r.uri){lsSet("lottie-native-downloadfolder",JSON.stringify({uri:r.uri,name:r.name}));$("#downloadFolderName").textContent=r.name||"مجلد التحميل";showToast("تم اختيار مجلد التحميل");}}).catch(function(){showToast("تعذر اختيار مجلد التحميل");});});
 function updateDownloadFolderLabel(){var f=null;try{f=JSON.parse(lsGet("lottie-native-downloadfolder")||"null");}catch(e){}$("#downloadFolderName").textContent=f&&f.name?f.name:"غير محدد";}
+$("#pickLogFolderBtn").addEventListener("click",function(){
+  if(!NATIVE){showToast("اختيار المجلد متاح داخل تطبيق أندرويد");return;}
+  nativeCall("pickSaveFolder",{}).then(function(r){if(r&&r.uri){lsSet("lottie-native-logfolder",JSON.stringify({uri:r.uri,name:r.name}));$("#logFolderName").textContent=r.name||"مجلد السجلات";showToast("تم اختيار مجلد السجلات");}}).catch(function(){showToast("تعذر اختيار مجلد السجلات");});
+});
+function updateLogFolderLabel(){var f=null;try{f=JSON.parse(lsGet("lottie-native-logfolder")||"null");}catch(e){}$("#logFolderName").textContent=f&&f.name?f.name:"غير محدد";}
+updateLogFolderLabel();
 
 /* مكشوفة للاختبار فقط */
 window.__loadFiles = loadFiles;
