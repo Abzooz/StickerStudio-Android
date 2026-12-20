@@ -16,6 +16,10 @@ import androidx.documentfile.provider.DocumentFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.zip.GZIPInputStream
 import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
@@ -201,6 +205,7 @@ class MainActivity : ComponentActivity() {
                             }
                             "shareFiles" -> shareFiles(callbackId, args.optJSONArray("uris") ?: JSONArray())
                             "shareTextFile" -> shareTextFile(callbackId, args.optString("name", "edited.json"), args.optString("content", ""))
+                            "downloadTelegramPack" -> downloadTelegramPack(callbackId, args.optString("link"), args.optString("token"), args.optString("folderUri"))
                             else -> fail(callbackId, "عملية غير مدعومة: " + method)
                         }
                     } catch (e: Exception) {
@@ -209,6 +214,95 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+
+    private fun downloadTelegramPack(id: Int, link: String, token: String, folderUri: String) {
+        var connection: HttpURLConnection? = null
+        try {
+            if (token.isBlank()) throw IllegalArgumentException("أضف رمز التوكن أولاً من الإعدادات")
+            if (folderUri.isBlank()) throw IllegalArgumentException("اختر مجلد حفظ الملصقات المحمّلة من الإعدادات")
+            val match = Regex("""(?:https?://)?(?:www\.)?t\.me/addstickers/([A-Za-z0-9_]+)/?""", RegexOption.IGNORE_CASE).find(link.trim())
+                ?: throw IllegalArgumentException("رابط حزمة تيليجرام غير صحيح")
+            val packName = match.groupValues[1]
+            val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
+                ?: throw IllegalStateException("مجلد التحميل غير متاح")
+
+            fun requestJson(urlText: String): JSONObject {
+                val c = URL(urlText).openConnection() as HttpURLConnection
+                c.connectTimeout = 15000
+                c.readTimeout = 30000
+                c.requestMethod = "GET"
+                c.setRequestProperty("User-Agent", "StickerStudio-Android")
+                connection = c
+                val code = c.responseCode
+                val stream = if (code in 200..299) c.inputStream else c.errorStream
+                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                c.disconnect()
+                connection = null
+                if (code !in 200..299) throw IllegalStateException("تعذر الاتصال بتيليجرام (HTTP " + code + ")")
+                val json = JSONObject(body)
+                if (!json.optBoolean("ok")) throw IllegalStateException(json.optString("description", "رفض تيليجرام الطلب"))
+                return json
+            }
+
+            progress(id, 2, "جاري الاتصال بتيليجرام...")
+            val encodedToken = java.net.URLEncoder.encode(token, "UTF-8")
+            val encodedPack = java.net.URLEncoder.encode(packName, "UTF-8")
+            val pack = requestJson("https://api.telegram.org/bot" + encodedToken + "/getStickerSet?name=" + encodedPack).getJSONObject("result")
+            val stickers = pack.optJSONArray("stickers") ?: JSONArray()
+            if (stickers.length() == 0) throw IllegalStateException("حزمة الملصقات فارغة")
+            progress(id, 8, "تم العثور على " + stickers.length() + " ملصقاً")
+
+            // TGS is gzip-compressed Lottie JSON. Never relabel WEBP/WEBM binary bytes as JSON.
+            for (i in 0 until stickers.length()) {
+                val format = stickers.getJSONObject(i).optString("format")
+                if (format != "animated") {
+                    val type = if (format == "video") "WEBM" else "WEBP"
+                    throw IllegalStateException("الحزمة تحتوي ملصقات " + type + ". تحويلها إلى Lottie JSON متوافق مع المحرر يحتاج محوّلاً إضافياً؛ لم يتم حفظ ملفات تالفة.")
+                }
+            }
+
+            var saved = 0
+            for (i in 0 until stickers.length()) {
+                val sticker = stickers.getJSONObject(i)
+                val fileId = sticker.getString("file_id")
+                val uniqueId = sticker.optString("file_unique_id", "sticker_" + (i + 1))
+                progress(id, 10 + (i * 80 / stickers.length()), "جاري تنزيل الملصق " + (i + 1) + "/" + stickers.length() + "...")
+                val fileInfo = requestJson("https://api.telegram.org/bot" + encodedToken + "/getFile?file_id=" + java.net.URLEncoder.encode(fileId, "UTF-8")).getJSONObject("result")
+                val filePath = fileInfo.getString("file_path")
+                if (!filePath.endsWith(".tgs", true)) throw IllegalStateException("صيغة الملصق غير مدعومة للتحويل إلى JSON: " + filePath)
+                val c = URL("https://api.telegram.org/file/bot" + token + "/" + filePath).openConnection() as HttpURLConnection
+                c.connectTimeout = 15000
+                c.readTimeout = 30000
+                c.requestMethod = "GET"
+                connection = c
+                if (c.responseCode !in 200..299) throw IllegalStateException("فشل تنزيل الملصق " + (i + 1))
+                val compressed = c.inputStream.use { it.readBytes() }
+                c.disconnect()
+                connection = null
+
+                val jsonText = GZIPInputStream(ByteArrayInputStream(compressed)).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val animation = JSONObject(jsonText)
+                if (!animation.has("layers") || !animation.has("fr") || !animation.has("ip") || !animation.has("op")) {
+                    throw IllegalStateException("ملف الملصق لا يحتوي بنية Lottie JSON صالحة")
+                }
+                val outputName = uniqueId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"
+                writeUnique(root, outputName, jsonText)
+                saved++
+                progress(id, 10 + ((i + 1) * 85 / stickers.length()), "تم تحويل وحفظ " + (i + 1) + "/" + stickers.length() + " إلى JSON")
+            }
+            progress(id, 100, "اكتمل التحويل والحفظ")
+            success(id, JSONObject().put("count", saved).put("total", stickers.length()).put("packName", packName))
+        } catch (e: Exception) {
+            connection?.disconnect()
+            fail(id, e.message ?: "تعذر تنزيل حزمة تيليجرام")
+        }
+    }
+
+    private fun progress(id: Int, percent: Int, message: String) {
+        val safe = JSONObject.quote(message)
+        runOnUiThread { web.evaluateJavascript("window.__nativeProgress(" + id + "," + percent + "," + safe + ");", null) }
     }
 
     private fun listJson(root: DocumentFile): JSONArray {
