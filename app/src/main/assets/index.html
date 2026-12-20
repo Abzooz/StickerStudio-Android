@@ -414,15 +414,19 @@
       <div style="text-align:center"><input class="setting-num" id="rowsInput" type="text" inputmode="numeric" maxlength="1" value="4" aria-label="عدد الصفوف الظاهرة"><div style="color:var(--muted);font-size:12px;margin-top:5px">الصفوف</div></div>
     </div>
   </div>
-  <div class="bar" style="flex-direction:column;align-items:stretch;padding:10px 12px">
-    <b style="margin-bottom:4px">طريقة الفرز</b>
+  <div class="bar" style="flex-direction:column;align-items:stretch;gap:8px">
+    <b>طريقة الفرز</b><button type="button" class="popup-item" id="settingsSortOpenBtn">اختيار طريقة الفرز ▾</button>
+  </div>
+  <div id="settingsSortPopup" hidden><div class="modal-card">
+    <b>طريقة الفرز</b>
     <button type="button" class="popup-item settings-sort-item" data-sort="name-asc">بالاسم تصاعدي<span class="tick" hidden>✓</span></button>
     <button type="button" class="popup-item settings-sort-item" data-sort="name-desc">بالاسم تنازلي<span class="tick" hidden>✓</span></button>
     <button type="button" class="popup-item settings-sort-item" data-sort="size-asc">بالحجم تصاعدي<span class="tick" hidden>✓</span></button>
     <button type="button" class="popup-item settings-sort-item" data-sort="size-desc">بالحجم تنازلي<span class="tick" hidden>✓</span></button>
-    <button type="button" class="popup-item settings-sort-item" data-sort="date-desc">بالتاريخ الاحدث<span class="tick" hidden>✓</span></button>
-    <button type="button" class="popup-item settings-sort-item" data-sort="date-asc">بالتاريخ الاقدم<span class="tick" hidden>✓</span></button>
-  </div>
+    <button type="button" class="popup-item settings-sort-item" data-sort="date-desc">بالتاريخ الأحدث<span class="tick" hidden>✓</span></button>
+    <button type="button" class="popup-item settings-sort-item" data-sort="date-asc">بالتاريخ الأقدم<span class="tick" hidden>✓</span></button>
+    <button type="button" class="mini-btn ghost" id="settingsSortCloseBtn">إغلاق</button>
+  </div></div>
   <div class="bar" style="flex-direction:column;align-items:stretch;gap:8px">
     <b>رمز التوكن</b><div class="settings-row"><span class="settings-value" id="tokenStatus">غير مضاف</span><span id="tokenCheck" hidden style="color:#4ADE80;font-weight:900">✓</span><button type="button" class="mini-btn" id="setTokenBtn">إضافة / تعديل</button></div>
   </div>
@@ -2933,6 +2937,9 @@ $("#editorCopyBtn").addEventListener("click", saveEditorCopy);
 $("#editorShareBtn").addEventListener("click", shareEdited);
 
 
+$("#settingsSortOpenBtn").addEventListener("click",function(){$("#settingsSortPopup").hidden=false;});
+$("#settingsSortCloseBtn").addEventListener("click",function(){$("#settingsSortPopup").hidden=true;});
+$("#settingsSortPopup").addEventListener("click",function(e){if(e.target===$("#settingsSortPopup"))$("#settingsSortPopup").hidden=true;});
 $("#setTokenBtn").addEventListener("click",function(){$("#tokenInput").value=lsGet("lottie-telegram-token")||"";$("#tokenModal").hidden=false;});
 $("#cancelTokenBtn").addEventListener("click",function(){$("#tokenModal").hidden=true;});
 $("#saveTokenBtn").addEventListener("click",function(){var t=$("#tokenInput").value.trim();if(!t){showToast("أدخل رمز التوكن أولاً");return;}lsSet("lottie-telegram-token",t);$("#tokenModal").hidden=true;updateTokenStatus();showToast("تم حفظ رمز التوكن");});
@@ -2964,6 +2971,6 @@ window.addEventListener("resize", function(){ applyGridDims(false); });
 })();
 </script>
 <button type="button" class="icon-btn" id="globalSettingsBtn" aria-label="الإعدادات" title="الإعدادات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
-<script>document.getElementById("globalSettingsBtn").addEventListener("click",function(){if(typeof openSettings==="function")openSettings(true,"start");});</script>
+<script>document.getElementById("globalSettingsBtn").addEventListener("click",function(){document.getElementById("homeSettingsBtn").click();});</script>
 </body>
 </html>
