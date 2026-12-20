@@ -2777,7 +2777,7 @@ $("#telegramBackBtn").addEventListener("click",function(){telegramView.hidden=tr
 $("#telegramStartBtn").addEventListener("click",function(){
   var link=$("#telegramLinkInput").value.trim(), token=lsGet("lottie-telegram-token"), folder=null, logs=null;
   if(!token){showToast("أضف رمز التوكن أولاً من الإعدادات");return;}
-  if(!/^https?:\\/\\/(www\\.)?t\\.me\\/addstickers\\/[A-Za-z0-9_]+\\/?$/i.test(link)){showToast("رابط حزمة تيليجرام غير صحيح");return;}
+  if(!/^https?:\/\/(www\.)?t\.me\/addstickers\/[A-Za-z0-9_]+\/?$/i.test(link)){showToast("رابط حزمة تيليجرام غير صحيح");return;}
   try{folder=JSON.parse(lsGet("lottie-native-downloadfolder")||"null");logs=JSON.parse(lsGet("lottie-native-logfolder")||"null");}catch(e){}
   if(!folder||!folder.uri){showToast("اختر مجلد حفظ الملصقات المحمّلة من الإعدادات");return;}
   if(!logs||!logs.uri){showToast("اختر مجلد حفظ السجلات من الإعدادات");return;}
