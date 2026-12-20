@@ -27,11 +27,17 @@ jobs:
         uses: android-actions/setup-android@v4
       - name: Install Android platform and build tools
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
-      - name: Upload APK
+      - name: Build debug and optimized release APKs
+        run: gradle --no-daemon assembleDebug assembleRelease
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: StickerStudio-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Upload optimized release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: StickerStudio-release-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
