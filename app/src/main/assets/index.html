@@ -2797,7 +2797,19 @@ $("#telegramStartBtn").addEventListener("click",function(){
     else beginDownload();
   }).catch(function(){showToast("تعذر قراءة سجل التحميلات");});
 });
-$("#convertBtn").addEventListener("click", function(){ showToast("قريباً — قسم تحويل الملصقات يُضاف لاحقاً"); });
+$("#convertBtn").addEventListener("click", function(){
+  if(!NATIVE){ showToast("تحويل ملفات TGS متاح داخل تطبيق أندرويد"); return; }
+  var folder=null;
+  try{ folder=JSON.parse(lsGet("lottie-native-savefolder")||"null"); }catch(e){}
+  if(!folder || !folder.uri){ showToast("اختر مجلد الحفظ من الإعدادات أولاً"); return; }
+  showToast("اختر ملف TGS لتحويله إلى JSON");
+  nativeCall("pickAndConvertTgs",{folderUri:folder.uri}).then(function(result){
+    showToast("تم تحويل الملف وحفظه: "+(result.name||"JSON"));
+  }).catch(function(err){
+    if(err && err.message==="cancelled") return;
+    showToast((err && err.message)||"تعذر تحويل ملف TGS");
+  });
+});
 $("#pickSaveFolderBtn").addEventListener("click", function(){
   if(NATIVE){
     nativeCall("pickSaveFolder", {}).then(function(res){

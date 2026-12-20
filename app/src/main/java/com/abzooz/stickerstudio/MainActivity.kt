@@ -35,6 +35,40 @@ class MainActivity : ComponentActivity() {
         imageFileCallback = null
     }
 
+    private val tgsPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val request = pending
+        pending = null
+        if (request == null) return@registerForActivityResult
+        if (uri == null) {
+            fail(request.id, "cancelled")
+            return@registerForActivityResult
+        }
+        io.execute {
+            try {
+                val folderUri = request.args.optString("folderUri")
+                if (folderUri.isBlank()) throw IllegalArgumentException("اختر مجلد الحفظ من الإعدادات أولاً")
+                val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
+                    ?: throw IllegalStateException("مجلد الحفظ غير متاح")
+                val name = queryName(uri) ?: "sticker.tgs"
+                if (!name.endsWith(".tgs", true)) throw IllegalArgumentException("اختر ملف TGS فقط")
+                val compressed = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("تعذرت قراءة ملف TGS")
+                if (compressed.size > 20 * 1024 * 1024) throw IllegalArgumentException("حجم ملف TGS أكبر من الحد المسموح")
+                val jsonText = GZIPInputStream(ByteArrayInputStream(compressed)).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                if (jsonText.length > 30 * 1024 * 1024) throw IllegalArgumentException("حجم JSON الناتج أكبر من الحد المسموح")
+                val animation = JSONObject(jsonText)
+                if (!animation.has("layers") || !animation.has("fr") || !animation.has("ip") || !animation.has("op")) {
+                    throw IllegalArgumentException("ملف TGS لا يحتوي بنية Lottie صالحة")
+                }
+                val outputName = name.substringBeforeLast('.', name) + ".json"
+                val saved = writeUnique(root, outputName, jsonText)
+                success(request.id, JSONObject().put("name", saved.name ?: outputName))
+            } catch (e: Exception) {
+                fail(request.id, e.message ?: "تعذر تحويل ملف TGS")
+            }
+        }
+    }
+
     private val treePicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val request = pending
         pending = null
@@ -197,6 +231,19 @@ class MainActivity : ComponentActivity() {
         fun call(method: String, callbackId: Int, argsText: String) {
             val args = try { JSONObject(argsText) } catch (_: Exception) { JSONObject() }
             when (method) {
+                "pickAndConvertTgs" -> {
+                    runOnUiThread {
+                        if (pending != null) fail(callbackId, "هناك عملية اختيار ملف قيد التنفيذ")
+                        else {
+                            pending = Pending(method, callbackId, args)
+                            try { tgsPicker.launch(arrayOf("application/octet-stream", "application/gzip", "application/x-gzip", "*/*")) }
+                            catch (e: Exception) {
+                                pending = null
+                                fail(callbackId, e.message ?: "تعذر فتح منتقي ملفات TGS")
+                            }
+                        }
+                    }
+                }
                 "pickFolder", "pickSaveFolder", "copyToFolder", "writeToFolderPicker" -> {
                     runOnUiThread {
                         if (pending != null) {
