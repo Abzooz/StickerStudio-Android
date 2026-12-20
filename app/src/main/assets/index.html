@@ -245,7 +245,7 @@
 .modal-card{width:min(360px,94vw);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
 .modal-card input{width:100%;min-height:46px;border:1px solid var(--line);border-radius:10px;background:#121830;color:var(--ink);padding:10px;direction:ltr}
 #globalSettingsBtn{position:fixed;bottom:18px;inset-inline-end:14px;z-index:1000;width:52px;height:52px;border-radius:50%;background:var(--accent);color:#fff;border:0;box-shadow:0 8px 20px rgba(255,77,94,.35);display:grid;place-items:center}
-#globalSettingsBtn svg{width:24px;height:24px}
+#globalSettingsBtn svg{width:24px;height:24px}\n.home-gear-btn{display:none}
 #settingsSortPopup{position:fixed;inset:0;z-index:2000;background:rgba(3,6,16,.72);display:grid;place-items:center;padding:16px}
 #settingsSortPopup .modal-card{max-height:85vh;overflow:auto}
 </style>
@@ -901,6 +901,7 @@ function addSelectedStickersToFavorites(){
   });
   updateSingleStar();
   syncStickerFavBadges();
+  exitSelectionMode();
   if(added === 1) showToast("تم اضافة الملصق للمفضلة");
   else if(added > 1) showToast("تم اضافة العناصر للمفضلة");
   else showToast("العناصر موجودة في المفضلة سابقاً");
@@ -1821,7 +1822,7 @@ function goStart(){
   closeMenus();
   exitSelectionMode();
   unloadAllItems();
-  singleView.hidden = true; folderView.hidden = true; settingsView.hidden = true;
+  singleView.hidden = true; folderView.hidden = true; settingsView.hidden = true; telegramView.hidden = true;
   startView.hidden = false;
   favPanel.hidden = true; startGroup.hidden = false;
   homeGroupEl.hidden = false; galleryGroupEl.hidden = true;
@@ -2970,7 +2971,7 @@ $("#pickLogFolderBtn").addEventListener("click",function(){
   nativeCall("pickSaveFolder",{}).then(function(r){if(r&&r.uri){lsSet("lottie-native-logfolder",JSON.stringify({uri:r.uri,name:r.name}));$("#logFolderName").textContent=r.name||"مجلد السجلات";showToast("تم اختيار مجلد السجلات");}}).catch(function(){showToast("تعذر اختيار مجلد السجلات");});
 });
 function updateLogFolderLabel(){var f=null;try{f=JSON.parse(lsGet("lottie-native-logfolder")||"null");}catch(e){}$("#logFolderName").textContent=f&&f.name?f.name:"غير محدد";}
-updateLogFolderLabel();
+updateTokenStatus(); updateDownloadFolderLabel(); updateLogFolderLabel();
 
 /* مكشوفة للاختبار فقط */
 window.__loadFiles = loadFiles;
