@@ -25,6 +25,8 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private val io = Executors.newSingleThreadExecutor()
+    private var pendingOpenUri: Uri? = null
+    private var lastOpenedUri: String? = null
     private data class Pending(val method: String, val id: Int, val args: JSONObject)
     private var pending: Pending? = null
     private var imageFileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
@@ -115,10 +117,16 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
             }
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    deliverIncomingJson()
+                }
+            }
             addJavascriptInterface(NativeBridge(), "AndroidApp")
         }
         setContentView(web)
+        pendingOpenUri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data
         if (savedInstanceState == null) {
             web.loadUrl("file:///android_asset/index.html")
         } else {
@@ -126,6 +134,46 @@ class MainActivity : ComponentActivity() {
         }
         onBackPressedDispatcher.addCallback(this) {
             if (::web.isInitialized && web.canGoBack()) web.goBack() else finish()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_VIEW) {
+            pendingOpenUri = intent.data
+            if (::web.isInitialized) deliverIncomingJson()
+        }
+    }
+
+    private fun deliverIncomingJson() {
+        val uri = pendingOpenUri ?: return
+        if (!::web.isInitialized || lastOpenedUri == uri.toString()) return
+        pendingOpenUri = null
+        lastOpenedUri = uri.toString()
+        io.execute {
+            try {
+                val name = queryName(uri) ?: "animation.json"
+                if (!name.endsWith(".json", ignoreCase = true)) {
+                    throw IllegalArgumentException("الملف المحدد ليس ملف JSON")
+                }
+                val content = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: throw IllegalStateException("تعذر قراءة ملف JSON")
+                JSONObject(content)
+                val quotedContent = JSONObject.quote(content)
+                val quotedName = JSONObject.quote(name)
+                runOnUiThread {
+                    web.evaluateJavascript(
+                        "(function(){var n=$quotedName,t=$quotedContent;var f=new File([t],n,{type:'application/json'});if(typeof loadFiles==='function'){loadFiles([{file:f,name:n,relPath:n,parent:null}],n,null,true);}else{window.__incomingJson={name:n,content:t};}})();",
+                        null
+                    )
+                }
+            } catch (e: Exception) {
+                lastOpenedUri = null
+                runOnUiThread {
+                    android.widget.Toast.makeText(this, e.message ?: "تعذر فتح ملف JSON", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 
