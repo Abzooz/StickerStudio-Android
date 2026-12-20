@@ -3,7 +3,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main, master, "feature/telegram-sticker-download"]
 
 permissions:
   contents: read
