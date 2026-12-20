@@ -142,6 +142,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         if (intent.action == Intent.ACTION_VIEW) {
             pendingOpenUri = intent.data
+            lastOpenedUri = null
             if (::web.isInitialized) deliverIncomingJson()
         }
     }
