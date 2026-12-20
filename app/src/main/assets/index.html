@@ -248,6 +248,12 @@
 #globalSettingsBtn svg{width:24px;height:24px}\n.home-gear-btn{display:none}
 #settingsSortPopup{position:fixed;inset:0;z-index:2000;background:rgba(3,6,16,.72);display:grid;place-items:center;padding:16px}
 #settingsSortPopup .modal-card{max-height:85vh;overflow:auto}
+
+.toast{top:50%;bottom:auto;background:#F4F4F7;color:#172033;border:1px solid #D7DCE8;border-radius:14px;transform:translate(-50%,-60%);box-shadow:0 12px 34px rgba(0,0,0,.38);max-width:min(88vw,420px);white-space:normal}
+.toast.show{transform:translate(-50%,-50%)}
+.toast .toast-check{color:#16A34A}
+.home-gear-btn{display:none}
+
 </style>
 </head>
 <body>
@@ -1835,6 +1841,8 @@ function backFromSettings(){
   else { showFolderView(); schedule(); }
 }
 function goBack(){
+  if(selectionMode){ exitSelectionMode(); return; }
+  if(!telegramView.hidden){ goStart(); return; }
   var v = history.state && history.state.view;
   var fromView = editorOpen ? "editor" : (viewerOpen ? "single" : (!settingsView.hidden ? "settings" : "folder"));
   if(v === "folder" || v === "single" || v === "settings" || v === "editor"){
@@ -1854,6 +1862,7 @@ function goBack(){
   else goStart();
 }
 window.addEventListener("popstate", function(e){
+  if(selectionMode){ exitSelectionMode(); try{history.pushState({view:"folder"},"",location.href);}catch(err){} return; }
   var v = e.state && e.state.view;
   if(v === "galleryHome"){
     if(!startView.hidden && !homeGroupEl.hidden) showGalleryHome();
