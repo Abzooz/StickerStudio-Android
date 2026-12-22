@@ -424,9 +424,35 @@ class MainActivity : ComponentActivity() {
         val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
             ?: throw IllegalStateException("مجلد سجل الحزم غير متاح")
         val fileName = if (mode == "original") "original-packs.txt" else "json-packs.txt"
-        val file = root.findFile(fileName) ?: return linkedSetOf()
-        val raw = contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-        return raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toCollection(linkedSetOf())
+        val file = root.findFile(fileName)
+        if (file != null) {
+            val raw = contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            return raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toCollection(linkedSetOf())
+        }
+        // ترحيل سجل JSON القديم مرة واحدة إلى TXT مع الاحتفاظ بأسماء الحزم فقط.
+        if (mode == "json") {
+            val legacy = root.findFile("download-history.json") ?: return linkedSetOf()
+            val raw = contentResolver.openInputStream(legacy.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "[]"
+            val names = linkedSetOf<String>()
+            try {
+                val oldRecords = JSONArray(raw)
+                for (i in 0 until oldRecords.length()) {
+                    val record = oldRecords.optJSONObject(i) ?: continue
+                    var name = record.optString("packName").trim()
+                    if (name.isBlank()) name = record.optString("link").substringAfterLast('/').trim()
+                    if (name.matches(Regex("[A-Za-z0-9_]{1,64}"))) names.add(name)
+                }
+            } catch (_: Exception) {}
+            if (names.isNotEmpty()) {
+                val migrated = historyFile(folderUri, mode)
+                contentResolver.openOutputStream(migrated.uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(names.joinToString("\\n", postfix = "\\n"))
+                } ?: throw IllegalStateException("تعذر ترحيل سجل الحزم القديم")
+                legacy.delete()
+            }
+            return names
+        }
+        return linkedSetOf()
     }
 
     private fun parseTelegramPackLink(link: String): Pair<String, String> {
