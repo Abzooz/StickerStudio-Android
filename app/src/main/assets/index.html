@@ -786,7 +786,7 @@ window.__nativeProgress = function(id, percent, message){
     if(match){
       var stickerName=match[1].trim();
       var mark=match[2]==="اكتمل" ? "✓" : "✕";
-      target.textContent+=(target.textContent?"\\n":"")+stickerName+"  "+mark;
+      target.textContent+=(target.textContent?"\n":"")+stickerName+"  "+mark;
       target.scrollTop=target.scrollHeight;
     }
   }
