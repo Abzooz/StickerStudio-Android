@@ -1310,6 +1310,17 @@ function processQueue(){
     loadItem(item, false);
   }
 }
+function preferredLottieRenderer(data){
+  var stack=[data],visited=0,gradientShapes=0;
+  while(stack.length&&visited<30000){
+    var value=stack.pop();visited++;
+    if(!value||typeof value!=="object")continue;
+    if(value.ty==="gf"||value.ty==="gs")gradientShapes++;
+    if(Array.isArray(value)){for(var i=0;i<value.length;i++)stack.push(value[i]);}
+    else{Object.keys(value).forEach(function(key){var child=value[key];if(child&&typeof child==="object")stack.push(child);});}
+  }
+  return gradientShapes>=4?"canvas":"svg";
+}
 function loadItem(item, force){
   item.loading = true;
   activeLoads++;
@@ -1326,7 +1337,7 @@ function loadItem(item, force){
     try {
       item.hostEl.innerHTML = "";
       item.anim = lottie.loadAnimation({
-        container:item.hostEl, renderer:"svg", loop:true, autoplay:false,
+        container:item.hostEl, renderer:preferredLottieRenderer(data), loop:true, autoplay:false,
         animationData:clone(data)
       });
     } catch(e){
@@ -1932,7 +1943,7 @@ function loadLayerAnim(el, key, item, token){
   ensureJson(item).then(function(data){
     if(token !== viewerToken) return;
     viewerAnims[key] = lottie.loadAnimation({
-      container:el, renderer:"svg", loop:true, autoplay:true,
+      container:el, renderer:preferredLottieRenderer(data), loop:true, autoplay:true,
       animationData:clone(data)
     });
     if(key === "cur"){ stagePh.hidden = true; stageErr.hidden = true; }
@@ -2131,7 +2142,8 @@ function refreshEditorPreview(){
   editorStageHost.innerHTML = "";
   editorStageErr.hidden = true; editorStagePh.hidden = false;
   try {
-    editorAnim = lottie.loadAnimation({ container:editorStageHost, renderer:"svg", loop:editorLoopToggle.checked, autoplay:editorPlaying, animationData:prepareEditorData() });
+    var preparedData=prepareEditorData();
+    editorAnim = lottie.loadAnimation({ container:editorStageHost, renderer:preferredLottieRenderer(preparedData), loop:editorLoopToggle.checked, autoplay:editorPlaying, animationData:preparedData });
   } catch(e){ editorStagePh.hidden = true; editorStageErr.hidden = false; return; }
   editorStagePh.hidden = true;
   if(!editorPlaying) editorAnim.pause();
