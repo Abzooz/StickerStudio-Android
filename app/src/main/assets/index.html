@@ -14,6 +14,9 @@
     --surface-raised:#16364B; --input-bg:#0B2030; --surface-deep:#091C2B;
   }
   *{box-sizing:border-box}
+  /* منع قائمة تحديد النص الافتراضية بالضغط المطوّل داخل التطبيق */
+  html,body,body *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
   html{-webkit-text-size-adjust:100%}
   body{
     margin:0; background:var(--bg); color:var(--ink); min-height:100dvh;
@@ -455,6 +458,9 @@
     </button>
     <button type="button" class="icon-btn" id="rangeSelectBtn" aria-label="تحديد من الأول إلى الأخير" title="تحديد من الأول إلى الأخير">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M7 12h10M9 8l-2 4 2 4M15 8l2 4-2 4"/></svg>
+    </button>
+    <button type="button" class="icon-btn" id="selMoveBtn" aria-label="نقل المحدد" title="نقل">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10a4 4 0 0 1 4 4v1M14 4l4 4-4 4M20 17H10a4 4 0 0 1-4-4v-1M10 20l-4-4 4-4"/></svg>
     </button>
     <button type="button" class="icon-btn" id="selCopyBtn" aria-label="نسخ المحدد" title="نسخ">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
@@ -1718,6 +1724,56 @@ function uniqueDestName(destHandle, name){
     }).catch(function(){ return candidate; });
   }
   return check();
+}
+function moveItems(list){
+  if(!list.length) return;
+  var uris = list.map(function(it){ return it.uri; }).filter(Boolean);
+  if(NATIVE){
+    if(uris.length !== list.length){ showStatus("النقل يحتاج فتح المجلد من داخل التطبيق."); return; }
+    nativeCall("moveToFolder", { uris:uris, sourceTreeUri:currentRootUri || "" }).then(function(res){
+      var n = (res && res.count) || 0;
+      if(!n){ showStatus("لم يتم نقل أي ملف."); return; }
+      var moved = {};
+      uris.slice(0,n).forEach(function(u){ moved[u] = true; });
+      items = items.filter(function(it){ return !moved[it.uri]; });
+      items.forEach(function(it,i){ it.index=i; });
+      updateFolderInfo(); exitSelectionMode(); renderGridOnly();
+      showToast(n === 1 ? "تم نقل الملف" : "تم نقل " + n + " ملفات");
+    }).catch(function(err){ if(err && err.message !== "cancelled") showStatus(err.message || "تعذر نقل الملفات."); });
+    return;
+  }
+  if(!window.showDirectoryPicker){ showStatus("النقل يحتاج متصفحاً يدعم اختيار المجلدات."); return; }
+  var movedCount=0, failed=false;
+  window.showDirectoryPicker({mode:"readwrite"}).then(function(dest){
+    var chain=Promise.resolve();
+    list.forEach(function(item){
+      chain=chain.then(function(){
+        if(!item.parent || !item.parent.removeEntry){ failed=true; return; }
+        return ensurePermission(item.parent,"readwrite").then(function(ok){
+          if(!ok){ failed=true; return; }
+          return uniqueDestName(dest,item.name).then(function(name){
+            return dest.getFileHandle(name,{create:true}).then(function(fh){
+              return fh.createWritable().then(function(w){
+                return item.file.arrayBuffer().then(function(buf){return w.write(buf);})
+                  .then(function(){return w.close();})
+                  .then(function(){return item.parent.removeEntry(item.name);})
+                  .then(function(){item._moved=true;movedCount++;});
+              });
+            });
+          });
+        }).catch(function(){failed=true;});
+      });
+    });
+    return chain;
+  }).then(function(){
+    if(movedCount){
+      items=items.filter(function(it){return !it._moved;});
+      items.forEach(function(it,i){it.index=i;});
+      updateFolderInfo();exitSelectionMode();renderGridOnly();
+      showToast(movedCount===1?"تم نقل الملف":"تم نقل "+movedCount+" ملفات");
+    }
+    if(failed) showStatus("تم نقل بعض الملفات فقط؛ راجع المجلد الوجهة.");
+  }).catch(function(err){if(err && err.name!=="AbortError") showStatus("تعذر فتح مجلد الوجهة للنقل.");});
 }
 function copyItems(list){
   if(!list.length) return;
@@ -3036,6 +3092,7 @@ confirmOverlay.addEventListener("click", function(e){
 $("#selDeleteBtn").addEventListener("click", function(){
   askDeleteConfirmation(selectedItems());
 });
+$("#selMoveBtn").addEventListener("click", function(){ moveItems(selectedItems()); });
 $("#selCopyBtn").addEventListener("click", function(){ copyItems(selectedItems()); });
 $("#selShareBtn").addEventListener("click", function(){ shareItems(selectedItems()); });
 $("#singleDeleteBtn").addEventListener("click", function(){
