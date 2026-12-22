@@ -553,9 +553,10 @@ class MainActivity : ComponentActivity() {
                 var completed = 0
                 var failed = 0
                 futures.forEachIndexed { index, future ->
-                    try { future.get(); completed++ } catch (_: Exception) { failed++ }
+                    val item = downloaded[index]
+                    val outcome = try { future.get(); completed++; "اكتمل" } catch (_: Exception) { failed++; "فشل" }
                     progress(id, 50 + ((index + 1) * 49 / futures.size),
-                        "سجل التحويل: ${completed + failed}/${futures.size} — مكتمل $completed، فشل $failed")
+                        "سجل التحويل: الملصق ${item.index + 1}/${futures.size} — ${item.uniqueId} — $outcome (نجح $completed، فشل $failed)")
                 }
                 if (completed == 0) throw IllegalStateException("فشل تحويل جميع ملصقات الحزمة")
                 progress(id, 100, "اكتمل التحويل والحفظ داخل مجلد $safePackName")
