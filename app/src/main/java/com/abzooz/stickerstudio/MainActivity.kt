@@ -130,15 +130,19 @@ class MainActivity : ComponentActivity() {
                         val root = DocumentFile.fromTreeUri(this, uri)
                             ?: throw IllegalStateException("تعذر فتح مجلد الوجهة")
                         var count = 0
+                        val movedUris = JSONArray()
                         for (i in 0 until uris.length()) {
                             val sourceUri = Uri.parse(uris.optString(i))
                             val name = queryName(sourceUri) ?: "sticker_${i + 1}.json"
                             if (copyInto(sourceUri, root, name)) {
                                 val source = DocumentFile.fromSingleUri(this, sourceUri)
-                                if (source?.delete() == true) count++
+                                if (source?.delete() == true) {
+                                    count++
+                                    movedUris.put(sourceUri.toString())
+                                }
                             }
                         }
-                        success(request.id, JSONObject().put("count", count))
+                        success(request.id, JSONObject().put("count", count).put("uris", movedUris))
                     }
                     "writeToFolderPicker" -> {
                         val root = DocumentFile.fromTreeUri(this, uri)
