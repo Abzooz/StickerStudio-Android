@@ -1734,7 +1734,7 @@ function moveItems(list){
       var n = (res && res.count) || 0;
       if(!n){ showStatus("لم يتم نقل أي ملف."); return; }
       var moved = {};
-      uris.slice(0,n).forEach(function(u){ moved[u] = true; });
+      (res.uris || []).forEach(function(u){ moved[u] = true; });
       items = items.filter(function(it){ return !moved[it.uri]; });
       items.forEach(function(it,i){ it.index=i; });
       updateFolderInfo(); exitSelectionMode(); renderGridOnly();
