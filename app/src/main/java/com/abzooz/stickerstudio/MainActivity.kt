@@ -332,8 +332,33 @@ class MainActivity : ComponentActivity() {
         return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
     }
 
+    private fun parseTelegramPackLink(link: String): Pair<String, String> {
+        val raw = link.trim()
+        if (raw.isBlank()) throw IllegalArgumentException("رابط حزمة تيليجرام غير صحيح")
+        val candidate = if (raw.contains("://")) raw else "https://$raw"
+        val uri = Uri.parse(candidate)
+        val scheme = uri.scheme?.lowercase()
+        val host = uri.host?.lowercase()?.removePrefix("www.")
+        if (scheme !in listOf("http", "https") || host !in listOf("t.me", "telegram.me")) {
+            throw IllegalArgumentException("رابط حزمة تيليجرام غير صحيح")
+        }
+        val parts = uri.pathSegments.filter { it.isNotBlank() }
+        if (parts.size != 2) throw IllegalArgumentException("رابط حزمة تيليجرام غير صحيح")
+        val kind = parts[0].lowercase()
+        val packName = parts[1]
+        if (kind !in listOf("addstickers", "addemoji") || !packName.matches(Regex("[A-Za-z0-9_]{1,64}"))) {
+            throw IllegalArgumentException("رابط حزمة تيليجرام غير صحيح")
+        }
+        return kind to packName
+    }
+
     private fun normalizedPackLink(link: String): String {
-        return link.trim().lowercase().trimEnd('/')
+        return try {
+            val (kind, packName) = parseTelegramPackLink(link)
+            "https://t.me/$kind/$packName"
+        } catch (_: Exception) {
+            link.trim().lowercase().trimEnd('/')
+        }
     }
 
     private fun checkPackHistory(id: Int, folderUri: String, link: String) {
@@ -387,9 +412,7 @@ class MainActivity : ComponentActivity() {
         try {
             if (token.isBlank()) throw IllegalArgumentException("أضف رمز التوكن أولاً من الإعدادات")
             if (folderUri.isBlank()) throw IllegalArgumentException("اختر مجلد حفظ الملصقات المحمّلة من الإعدادات")
-            val match = Regex("""(?:https?://)?(?:www\.)?t\.me/addstickers/([A-Za-z0-9_]+)/?""", RegexOption.IGNORE_CASE).find(link.trim())
-                ?: throw IllegalArgumentException("رابط حزمة تيليجرام غير صحيح")
-            val packName = match.groupValues[1]
+            val (_, packName) = parseTelegramPackLink(link)
             val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
                 ?: throw IllegalStateException("مجلد التحميل غير متاح")
 
