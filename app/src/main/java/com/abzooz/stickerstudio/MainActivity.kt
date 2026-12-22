@@ -477,7 +477,7 @@ class MainActivity : ComponentActivity() {
             names.add(packName)
             val file = historyFile(folderUri, mode)
             contentResolver.openOutputStream(file.uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use {
-                it.write(names.joinToString("\n", postfix = if (names.isEmpty()) "" else "\n")) "" else "\\n"))
+                it.write(names.joinToString("\n", postfix = if (names.isEmpty()) "" else "\n"))
             } ?: throw IllegalStateException("تعذر حفظ سجل الحزم")
             success(id, JSONObject().put("ok", true).put("records", names.size))
         } catch (e: Exception) {
