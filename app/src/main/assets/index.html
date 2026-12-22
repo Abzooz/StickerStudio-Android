@@ -1386,12 +1386,13 @@ function setupObservers(){
       if(en.isIntersecting) visibleSet.add(item.index); else visibleSet.delete(item.index);
     });
     schedule();
-  }, { threshold: 0.05 });
+  }, { root:gridEl, threshold: 0.05 });
   sentinelObserver = new IntersectionObserver(function(entries){
     entries.forEach(function(en){ if(en.isIntersecting){ renderBatch(); schedule(); } });
   }, { rootMargin:"800px 0px" });
   sentinelObserver.observe(sentinelEl);
 }
+gridEl.addEventListener("scroll",function(){if(gridEl.scrollTop+gridEl.clientHeight>=gridEl.scrollHeight-800){renderBatch();schedule();}});
 function unloadAllItems(){
   items.forEach(function(it){
     it.gen++;
