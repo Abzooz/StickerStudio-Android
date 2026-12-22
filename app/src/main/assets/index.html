@@ -244,7 +244,7 @@
 .modal-backdrop{position:fixed;inset:0;z-index:2100;background:rgba(3,6,16,.72);display:grid;place-items:center;padding:16px}
 .modal-card{width:min(360px,94vw);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
 .modal-card input{width:100%;min-height:46px;border:1px solid var(--line);border-radius:10px;background:#121830;color:var(--ink);padding:10px;direction:ltr}
-#globalSettingsBtn{position:fixed;bottom:18px;inset-inline-end:14px;z-index:1000;width:52px;height:52px;border-radius:50%;background:var(--accent);color:#fff;border:0;box-shadow:0 8px 20px rgba(255,77,94,.35);display:grid;place-items:center}
+#globalSettingsBtn{position:fixed;top:16px;bottom:auto;inset-inline-end:14px;z-index:1000;width:52px;height:52px;border-radius:50%;background:var(--accent);color:#fff;border:0;box-shadow:0 8px 20px rgba(255,77,94,.35);display:grid;place-items:center}
 #globalSettingsBtn svg{width:24px;height:24px}\n.home-gear-btn{display:none}
 #settingsSortPopup{position:fixed;inset:0;z-index:2000;background:rgba(3,6,16,.72);display:grid;place-items:center;padding:16px}
 #settingsSortPopup .modal-card{max-height:85vh;overflow:auto}
@@ -324,7 +324,7 @@
   <div class="bar"><button type="button" class="icon-btn" id="telegramBackBtn" aria-label="رجوع">←</button><div class="info-text"><div class="info-name">تحميل ملصقات تيليجرام</div></div></div>
   <section class="download-card">
     <b>الصق رابط حزمة الملصقات</b>
-    <input class="download-input" id="telegramLinkInput" type="url" placeholder="https://t.me/addstickers/..." autocomplete="off">
+    <input class="download-input" id="telegramLinkInput" type="url" placeholder="https://t.me/addstickers/... أو addemoji/..." autocomplete="off">
     <button type="button" class="big-btn" id="telegramStartBtn" style="background:var(--accent);color:#fff">بدء التحميل</button>
     <div id="telegramProgressWrap" hidden>
       <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px"><b id="telegramProgressLabel">جاري الاتصال...</b><b id="telegramProgressPct">0%</b></div>
@@ -2777,7 +2777,26 @@ $("#telegramBackBtn").addEventListener("click",function(){telegramView.hidden=tr
 $("#telegramStartBtn").addEventListener("click",function(){
   var link=$("#telegramLinkInput").value.trim(), token=lsGet("lottie-telegram-token"), folder=null, logs=null;
   if(!token){showToast("أضف رمز التوكن أولاً من الإعدادات");return;}
-  if(!/^https?:\/\/(www\.)?t\.me\/addstickers\/[A-Za-z0-9_]+\/?$/i.test(link)){showToast("رابط حزمة تيليجرام غير صحيح");return;}
+  function parseTelegramPackLink(value){
+    try{
+      var raw=String(value||"").trim();
+      if(!raw) return null;
+      var url=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)?raw:"https://"+raw);
+      var host=url.hostname.toLowerCase().replace(/^www\./,"");
+      if(host!=="t.me" && host!=="telegram.me") return null;
+      if(url.protocol!=="http:" && url.protocol!=="https:") return null;
+      var parts=url.pathname.split("/").filter(Boolean);
+      if(parts.length!==2) return null;
+      var kind=parts[0].toLowerCase();
+      if(kind!=="addstickers" && kind!=="addemoji") return null;
+      var pack=decodeURIComponent(parts[1]);
+      if(!/^[A-Za-z0-9_]{1,64}$/.test(pack)) return null;
+      return "https://t.me/"+kind+"/"+pack;
+    }catch(e){return null;}
+  }
+  var normalizedLink=parseTelegramPackLink(link);
+  if(!normalizedLink){showToast("رابط حزمة تيليجرام غير صحيح");return;}
+  link=normalizedLink;
   try{folder=JSON.parse(lsGet("lottie-native-downloadfolder")||"null");logs=JSON.parse(lsGet("lottie-native-logfolder")||"null");}catch(e){}
   if(!folder||!folder.uri){showToast("اختر مجلد حفظ الملصقات المحمّلة من الإعدادات");return;}
   if(!logs||!logs.uri){showToast("اختر مجلد حفظ السجلات من الإعدادات");return;}
