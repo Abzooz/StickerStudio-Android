@@ -2817,7 +2817,7 @@ function runPackQueue(){
   queueRunning=true;var item=packQueue[0];item.running=true;item.status="جارٍ التنفيذ";renderPackQueue();
   $("#telegramProgressWrap").hidden=false;$("#telegramDownloadLog").textContent="";$("#telegramConvertLog").textContent="";
   $("#telegramProgressBar").style.width="0%";$("#telegramProgressRing").style.setProperty("--pct",0);$("#telegramProgressPct").textContent="0%";
-  telegramProgressId=nativeCbSeq;
+  telegramProgressId=nativeCbSeq+1; // معرف استدعاء downloadTelegramPack بعد checkPackHistory
   nativeCall("checkPackHistory",{folderUri:logs.uri,link:item.link}).then(function(result){
     if(result&&result.exists&&!item.force){
       return new Promise(function(resolve,reject){
