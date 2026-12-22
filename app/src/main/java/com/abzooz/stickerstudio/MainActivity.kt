@@ -446,7 +446,7 @@ class MainActivity : ComponentActivity() {
             if (names.isNotEmpty()) {
                 val migrated = historyFile(folderUri, mode)
                 contentResolver.openOutputStream(migrated.uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use {
-                    it.write(names.joinToString("\\n", postfix = "\\n"))
+                    it.write(names.joinToString("\n", postfix = "\n"))
                 } ?: throw IllegalStateException("تعذر ترحيل سجل الحزم القديم")
                 legacy.delete()
             }
