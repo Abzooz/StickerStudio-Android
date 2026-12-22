@@ -198,7 +198,13 @@ class MainActivity : ComponentActivity() {
             web.restoreState(savedInstanceState)
         }
         onBackPressedDispatcher.addCallback(this) {
-            if (::web.isInitialized && web.canGoBack()) web.goBack() else finish()
+            if (::web.isInitialized) {
+                web.evaluateJavascript("(function(){return !!(window.__nativeBrowserGoUp&&window.__nativeBrowserGoUp());})()") { value ->
+                    if (value != "true") {
+                        if (web.canGoBack()) web.goBack() else finish()
+                    }
+                }
+            } else finish()
         }
     }
 
@@ -333,7 +339,7 @@ class MainActivity : ComponentActivity() {
                                 val entries = JSONArray()
                                 directory.listFiles().sortedWith(compareBy<DocumentFile>({ !it.isDirectory }, { (it.name ?: "").lowercase() })).forEach { child ->
                                     val name = child.name ?: return@forEach
-                                    if (child.isDirectory || name.endsWith(".json", true)) {
+                                    if (child.isDirectory || child.isFile) {
                                         entries.put(JSONObject()
                                             .put("name", name)
                                             .put("uri", child.uri.toString())
@@ -821,10 +827,10 @@ class MainActivity : ComponentActivity() {
                     contentResolver.openOutputStream(output.uri, "wt")?.use { out -> item.file.inputStream().use { it.copyTo(out) } }
                         ?: throw IllegalStateException("تعذر كتابة الملف الأصلي")
                     successCount++
-                    progress(id, successCount * 100 / stickers.length(), "سجل التحميل: $label — اكتمل (نجح $successCount، فشل $failedCount)")
+                    progress(id, successCount * 100 / stickers.length(), "سجل التحميل: الملف — $label — اكتمل (نجح $successCount، فشل $failedCount)")
                 } catch (_: Exception) {
                     failedCount++
-                    progress(id, (index + 1) * 100 / stickers.length(), "سجل التحميل: $label — فشل (نجح $successCount، فشل $failedCount)")
+                    progress(id, (index + 1) * 100 / stickers.length(), "سجل التحميل: الملف — $label — فشل (نجح $successCount، فشل $failedCount)")
                 }
             }
             if (successCount == 0) throw IllegalStateException("فشل تنزيل جميع ملفات الحزمة الأصلية")
