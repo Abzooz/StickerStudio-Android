@@ -379,8 +379,9 @@
     <button type="button" class="big-btn" id="nativeBrowserUp" style="flex:1">المجلد السابق</button>
     <button type="button" class="big-btn" id="nativeBrowserChoose" style="flex:1">اختيار مجلد آخر</button>
   </div>
-  <div id="nativeBrowserList" style="padding:4px 12px 24px"></div>
-  <p id="nativeBrowserEmpty" class="fav-empty" hidden>هذا المجلد فارغ أو لا يحتوي مجلدات أو ملفات JSON.</p>
+  <input id="nativeBrowserSearch" class="search-input" type="search" placeholder="بحث في الملفات والمجلدات" style="margin:4px 12px;width:calc(100% - 24px)">
+  <div id="nativeBrowserList" style="padding:4px 12px 24px;overflow:auto;min-height:0;flex:1"></div>
+  <p id="nativeBrowserEmpty" class="fav-empty" hidden>هذا المجلد فارغ أو لا يحتوي ملفات.</p>
 </main>
 
 <!-- ===== اختيار نوع التحميل ===== -->
@@ -405,7 +406,8 @@
       <div class="active-pack-row"><b id="telegramProgressLabel">جاري الاتصال...</b><div class="progress-ring" id="telegramProgressRing"><span id="telegramProgressPct">0%</span></div></div>
       <div class="download-progress"><div id="telegramProgressBar"></div></div>
     </div>
-    <div class="logs-grid">
+    <div id="telegramDownloadStats" style="font-size:12px;color:var(--muted)">نجح 0 · فشل 0</div>
+    <div class="logs-grid" hidden>
       <section class="log-panel"><b>سجل التحميل</b><div id="telegramDownloadLog" class="download-log"></div></section>
       <section class="log-panel"><b>سجل التحويل</b><div id="telegramConvertLog" class="download-log"></div></section>
     </div>
@@ -774,6 +776,8 @@ window.__nativeProgress = function(id, percent, message){
   var p=Math.max(0,Math.min(100,Number(percent)||0));
   $("#telegramProgressBar").style.width=p+"%"; $("#telegramProgressPct").textContent=p+"%"; $("#telegramProgressRing").style.setProperty("--pct",p); $("#telegramProgressLabel").textContent=message||"جاري التنفيذ...";
   var text=String(message||"");
+  var counts=text.match(/نجح\\s*(\\d+)\\s*،\\s*فشل\\s*(\\d+)/);
+  if(counts){$("#telegramDownloadStats").textContent="نجح "+counts[1]+" · فشل "+counts[2];}
   var isConvert=text.indexOf("سجل التحويل:")===0;
   var isDownload=text.indexOf("سجل التحميل:")===0;
   if(isConvert || isDownload){
@@ -1517,7 +1521,7 @@ function openSettings(push, ret){
   settingsReturn = ret === "start" ? "start" : "folder";
   closeMenus();
   /* الإعدادات شاشة مستقلة؛ أخفِ شاشة التحميل والمحرر حتى لا يبقى حقل الرابط خلفها. */
-  startView.hidden = true; singleView.hidden = true; folderView.hidden = true; editorView.hidden = true; telegramView.hidden = true; var browserView = document.getElementById("nativeBrowserView"); if(browserView) browserView.hidden = true; settingsView.hidden = false;
+  startView.hidden = true; singleView.hidden = true; folderView.hidden = true; editorView.hidden = true; telegramView.hidden = true; document.getElementById("downloadChoiceView").hidden=true; var browserView = document.getElementById("nativeBrowserView"); if(browserView) browserView.hidden = true; settingsView.hidden = false;
   var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "none";
   if(colsInput) colsInput.value = String(gridCols);
   if(rowsInput) rowsInput.value = String(gridRows);
@@ -1574,7 +1578,7 @@ function loadFiles(entries, folderName, rootHandle, pushHistory, rootUri){
   window.scrollTo(0, 0);
   schedule();
 }
-var nativeBrowserRoot = null, nativeBrowserPath = [];
+var nativeBrowserRoot = null, nativeBrowserPath = [], nativeBrowserEntries = [];
 function showNativeBrowser(){
   startView.hidden = true; folderView.hidden = true; singleView.hidden = true; settingsView.hidden = true; telegramView.hidden = true; editorView.hidden = true;
   document.getElementById("nativeBrowserView").hidden = false;
@@ -1588,7 +1592,18 @@ function renderNativeBrowser(){
   $("#nativeBrowserEmpty").hidden = true;
   nativeCall("listDirectory",{treeUri:nativeBrowserRoot.uri,path:path}).then(function(result){
     var list = $("#nativeBrowserList"); list.innerHTML = "";
-    var entries = result.entries || [];
+    var entries = result.entries || []; nativeBrowserEntries=entries;
+    renderNativeBrowserEntries();
+  }).catch(function(err){
+    $("#nativeBrowserList").innerHTML = "";
+    $("#nativeBrowserEmpty").hidden = false;
+    showToast(err.message || "تعذر عرض محتويات المجلد");
+  });
+}
+function renderNativeBrowserEntries(){
+    var list=$("#nativeBrowserList");list.innerHTML="";
+    var query=($("#nativeBrowserSearch").value||"").trim().toLowerCase();
+    var entries=nativeBrowserEntries.filter(function(entry){return !query||entry.name.toLowerCase().indexOf(query)>=0;});
     $("#nativeBrowserEmpty").hidden = entries.length !== 0;
     entries.forEach(function(entry){
       var row = document.createElement("button");
@@ -1596,10 +1611,11 @@ function renderNativeBrowser(){
       row.style.cssText = "width:100%;display:flex;align-items:center;justify-content:flex-start;gap:12px;margin:6px 0;text-align:right;min-height:54px";
       var icon = document.createElement("span"); icon.textContent = entry.directory ? "📁" : "📄"; icon.style.fontSize = "22px";
       var label = document.createElement("span"); label.textContent = entry.name; label.style.cssText = "overflow-wrap:anywhere;flex:1;text-align:right";
-      var meta = document.createElement("small"); meta.textContent = entry.directory ? "مجلد" : "JSON";
+      var meta = document.createElement("small"); meta.textContent = entry.directory ? "مجلد" : (entry.name.split(".").pop().toUpperCase()+" · "+Math.max(1,Math.round((entry.size||0)/1024))+" KB");
       row.appendChild(icon); row.appendChild(label); row.appendChild(meta);
       row.addEventListener("click",function(){
         if(entry.directory){ nativeBrowserPath.push(entry.name); renderNativeBrowser(); return; }
+        if(!/\\.json$/i.test(entry.name)){showToast("هذا الملف ظاهر في المتصفح، لكن المحرر يدعم ملفات JSON فقط");return;}
         nativeCall("readText",{uri:entry.uri}).then(function(content){
           var file = new File([content],entry.name,{type:"application/json"});
           loadFiles([{file:file,name:entry.name,relPath:entry.name,parent:null}],entry.name,null,false);
@@ -1615,6 +1631,7 @@ function renderNativeBrowser(){
     showToast(err.message || "تعذر عرض محتويات المجلد");
   });
 }
+$("#nativeBrowserSearch").addEventListener("input",renderNativeBrowserEntries);
 function chooseNativeBrowserRoot(){
   nativeCall("pickFolder",{}).then(function(res){
     nativeBrowserRoot = {uri:res.uri,name:res.name || "مجلد"};
@@ -1624,6 +1641,7 @@ function chooseNativeBrowserRoot(){
   }).catch(function(err){if(err && err.message!=="cancelled") showToast(err.message || "تعذر اختيار المجلد");});
 }
 $("#nativeBrowserBack").addEventListener("click",function(){goStart();});
+window.__nativeBrowserGoUp=function(){var view=document.getElementById("nativeBrowserView");if(!view||view.hidden)return false;if(nativeBrowserPath.length){nativeBrowserPath.pop();renderNativeBrowser();}else goStart();return true;};
 $("#nativeBrowserUp").addEventListener("click",function(){if(nativeBrowserPath.length){nativeBrowserPath.pop();renderNativeBrowser();}else goStart();});
 $("#nativeBrowserChoose").addEventListener("click",chooseNativeBrowserRoot);
 function pickFolder(){
@@ -2026,6 +2044,7 @@ stage.addEventListener("pointercancel", function(){
 
 /* ===== الرجوع: زر ظاهر + سجل المتصفح ===== */
 function goStart(){
+  var choice=document.getElementById("downloadChoiceView");if(choice)choice.hidden=true;
   var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "grid";
   viewerOpen = false; viewerToken++;
   editorOpen = false; editorToken++;
@@ -3023,7 +3042,7 @@ function runPackQueue(){
   try{folder=JSON.parse(lsGet(mode==="original"?"lottie-native-originalfolder":"lottie-native-downloadfolder")||"null");logs=JSON.parse(lsGet("lottie-native-logfolder")||"null");}catch(e){}
   if(!token||!folder||!folder.uri||!logs||!logs.uri){showToast(!token?"أضف رمز التوكن أولاً من الإعدادات":(!folder||!folder.uri?(mode==="original"?"اختر مجلد حفظ الحزم الأصلية":"اختر مجلد حفظ حزم JSON"):"اختر مجلد سجل الحزم الدائم"));return;}
   queueRunning=true;item.running=true;item.status="جارٍ التنفيذ";renderPackQueue();
-  $("#telegramProgressWrap").hidden=false;$("#telegramDownloadLog").textContent="";$("#telegramConvertLog").textContent="";
+  $("#telegramProgressWrap").hidden=false;$("#telegramDownloadLog").textContent="";$("#telegramConvertLog").textContent="";$("#telegramDownloadStats").textContent="نجح 0 · فشل 0";$("#telegramView .logs-grid").hidden=false;
   $("#telegramProgressBar").style.width="0%";$("#telegramProgressRing").style.setProperty("--pct",0);$("#telegramProgressPct").textContent="0%";telegramProgressId=nativeCbSeq+1;
   nativeCall("checkPackHistory",{folderUri:logs.uri,link:item.link,mode:mode}).then(function(result){
     if(result&&result.exists&&!item.force)return new Promise(function(resolve,reject){
@@ -3037,7 +3056,7 @@ function runPackQueue(){
   }).then(function(){return nativeCall("downloadTelegramPack",{link:item.link,token:token,folderUri:folder.uri,mode:mode});})
   .then(function(){item.status="مكتملة";return nativeCall("savePackHistory",{folderUri:logs.uri,link:item.link,mode:mode}).then(function(){showToast(mode==="original"?"اكتمل تحميل الحزمة الأصلية كما هي":"اكتمل تنزيل الحزمة وتحويلها إلى JSON");});})
   .catch(function(err){item.status=err.message==="تم تخطي الحزمة الموجودة سابقاً"?"تم التخطي":"فشلت";if(item.status==="فشلت")showToast(err.message||"تعذر تنفيذ الحزمة");})
-  .finally(function(){packQueue.shift();queueRunning=false;renderPackQueue();if(packQueue.length)runPackQueue();else $("#telegramProgressLabel").textContent="لا توجد حزم قيد التنفيذ";});
+  .finally(function(){packQueue.shift();queueRunning=false;renderPackQueue();if(packQueue.length)runPackQueue();else{$("#telegramProgressLabel").textContent="لا توجد حزم قيد التنفيذ";$("#telegramView .logs-grid").hidden=true;$("#telegramDownloadLog").textContent="";$("#telegramConvertLog").textContent="";$("#telegramDownloadStats").textContent="نجح 0 · فشل 0";}});
 }
 $("#telegramStartBtn").addEventListener("click",function(){
   var link=normalizePackLink($("#telegramLinkInput").value);
