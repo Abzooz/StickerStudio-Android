@@ -776,13 +776,13 @@ window.__nativeProgress = function(id, percent, message){
   var p=Math.max(0,Math.min(100,Number(percent)||0));
   $("#telegramProgressBar").style.width=p+"%"; $("#telegramProgressPct").textContent=p+"%"; $("#telegramProgressRing").style.setProperty("--pct",p); $("#telegramProgressLabel").textContent=message||"جاري التنفيذ...";
   var text=String(message||"");
-  var counts=text.match(/نجح\\s*(\\d+)\\s*،\\s*فشل\\s*(\\d+)/);
+  var counts=text.match(/نجح\s*(\d+)\s*،\s*فشل\s*(\d+)/);
   if(counts){$("#telegramDownloadStats").textContent="نجح "+counts[1]+" · فشل "+counts[2];}
   var isConvert=text.indexOf("سجل التحويل:")===0;
   var isDownload=text.indexOf("سجل التحميل:")===0;
   if(isConvert || isDownload){
     var target=isConvert ? $("#telegramConvertLog") : $("#telegramDownloadLog");
-    var match=text.match(/—\\s*([^—]+?)\\s*—\\s*(اكتمل|فشل)/);
+    var match=text.match(/—\s*([^—]+?)\s*—\s*(اكتمل|فشل)/);
     if(match){
       var stickerName=match[1].trim();
       var mark=match[2]==="اكتمل" ? "✓" : "✕";
@@ -1585,50 +1585,41 @@ function showNativeBrowser(){
   window.scrollTo(0,0);
 }
 function renderNativeBrowser(){
-  var path = nativeBrowserPath.join("/");
-  $("#nativeBrowserPath").textContent = path || (nativeBrowserRoot && nativeBrowserRoot.name) || "المجلد الرئيسي";
-  $("#nativeBrowserTitle").textContent = nativeBrowserPath.length ? nativeBrowserPath[nativeBrowserPath.length-1] : (nativeBrowserRoot && nativeBrowserRoot.name) || "متصفح الملفات";
-  $("#nativeBrowserList").innerHTML = '<div style="padding:18px;text-align:center">جارٍ قراءة المجلد...</div>';
-  $("#nativeBrowserEmpty").hidden = true;
+  var path=nativeBrowserPath.join("/");
+  $("#nativeBrowserPath").textContent=path||(nativeBrowserRoot&&nativeBrowserRoot.name)||"المجلد الرئيسي";
+  $("#nativeBrowserTitle").textContent=nativeBrowserPath.length?nativeBrowserPath[nativeBrowserPath.length-1]:(nativeBrowserRoot&&nativeBrowserRoot.name)||"متصفح الملفات";
+  $("#nativeBrowserList").innerHTML='<div style="padding:18px;text-align:center">جارٍ قراءة المجلد...</div>';
+  $("#nativeBrowserEmpty").hidden=true;
   nativeCall("listDirectory",{treeUri:nativeBrowserRoot.uri,path:path}).then(function(result){
-    var list = $("#nativeBrowserList"); list.innerHTML = "";
-    var entries = result.entries || []; nativeBrowserEntries=entries;
+    nativeBrowserEntries=result.entries||[];
     renderNativeBrowserEntries();
   }).catch(function(err){
-    $("#nativeBrowserList").innerHTML = "";
-    $("#nativeBrowserEmpty").hidden = false;
-    showToast(err.message || "تعذر عرض محتويات المجلد");
+    $("#nativeBrowserList").innerHTML="";$("#nativeBrowserEmpty").hidden=false;
+    showToast(err.message||"تعذر عرض محتويات المجلد");
   });
 }
 function renderNativeBrowserEntries(){
-    var list=$("#nativeBrowserList");list.innerHTML="";
-    var query=($("#nativeBrowserSearch").value||"").trim().toLowerCase();
-    var entries=nativeBrowserEntries.filter(function(entry){return !query||entry.name.toLowerCase().indexOf(query)>=0;});
-    $("#nativeBrowserEmpty").hidden = entries.length !== 0;
-    entries.forEach(function(entry){
-      var row = document.createElement("button");
-      row.type = "button"; row.className = "big-btn";
-      row.style.cssText = "width:100%;display:flex;align-items:center;justify-content:flex-start;gap:12px;margin:6px 0;text-align:right;min-height:54px";
-      var icon = document.createElement("span"); icon.textContent = entry.directory ? "📁" : "📄"; icon.style.fontSize = "22px";
-      var label = document.createElement("span"); label.textContent = entry.name; label.style.cssText = "overflow-wrap:anywhere;flex:1;text-align:right";
-      var meta = document.createElement("small"); meta.textContent = entry.directory ? "مجلد" : (entry.name.split(".").pop().toUpperCase()+" · "+Math.max(1,Math.round((entry.size||0)/1024))+" KB");
-      row.appendChild(icon); row.appendChild(label); row.appendChild(meta);
-      row.addEventListener("click",function(){
-        if(entry.directory){ nativeBrowserPath.push(entry.name); renderNativeBrowser(); return; }
-        if(!/\\.json$/i.test(entry.name)){showToast("هذا الملف ظاهر في المتصفح، لكن المحرر يدعم ملفات JSON فقط");return;}
-        nativeCall("readText",{uri:entry.uri}).then(function(content){
-          var file = new File([content],entry.name,{type:"application/json"});
-          loadFiles([{file:file,name:entry.name,relPath:entry.name,parent:null}],entry.name,null,false);
-          document.getElementById("nativeBrowserView").hidden = true;
-          openEditor(0,true);
-        }).catch(function(err){showToast(err.message || "تعذرت قراءة الملف");});
-      });
-      list.appendChild(row);
+  var list=$("#nativeBrowserList");list.innerHTML="";
+  var query=($("#nativeBrowserSearch").value||"").trim().toLowerCase();
+  var entries=nativeBrowserEntries.filter(function(entry){return !query||entry.name.toLowerCase().indexOf(query)>=0;});
+  $("#nativeBrowserEmpty").hidden=entries.length!==0;
+  entries.forEach(function(entry){
+    var row=document.createElement("button");row.type="button";row.className="big-btn";
+    row.style.cssText="width:100%;display:flex;align-items:center;justify-content:flex-start;gap:12px;margin:6px 0;text-align:right;min-height:54px";
+    var icon=document.createElement("span");icon.textContent=entry.directory?"📁":"📄";icon.style.fontSize="22px";
+    var label=document.createElement("span");label.textContent=entry.name;label.style.cssText="overflow-wrap:anywhere;flex:1;text-align:right";
+    var meta=document.createElement("small");meta.textContent=entry.directory?"مجلد":(entry.name.split(".").pop().toUpperCase()+" · "+Math.max(1,Math.round((entry.size||0)/1024))+" KB");
+    row.appendChild(icon);row.appendChild(label);row.appendChild(meta);
+    row.addEventListener("click",function(){
+      if(entry.directory){nativeBrowserPath.push(entry.name);$("#nativeBrowserSearch").value="";renderNativeBrowser();return;}
+      if(!/\.json$/i.test(entry.name)){showToast("هذا الملف ظاهر في المتصفح، لكن المحرر يدعم ملفات JSON فقط");return;}
+      nativeCall("readText",{uri:entry.uri}).then(function(content){
+        var file=new File([content],entry.name,{type:"application/json"});
+        loadFiles([{file:file,name:entry.name,relPath:entry.name,parent:null}],entry.name,null,false);
+        document.getElementById("nativeBrowserView").hidden=true;openEditor(0,true);
+      }).catch(function(err){showToast(err.message||"تعذرت قراءة الملف");});
     });
-  }).catch(function(err){
-    $("#nativeBrowserList").innerHTML = "";
-    $("#nativeBrowserEmpty").hidden = false;
-    showToast(err.message || "تعذر عرض محتويات المجلد");
+    list.appendChild(row);
   });
 }
 $("#nativeBrowserSearch").addEventListener("input",renderNativeBrowserEntries);
