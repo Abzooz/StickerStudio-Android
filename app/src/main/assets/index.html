@@ -406,7 +406,7 @@
       <div class="active-pack-row"><b id="telegramProgressLabel">جاري الاتصال...</b><div class="progress-ring" id="telegramProgressRing"><span id="telegramProgressPct">0%</span></div></div>
       <div class="download-progress"><div id="telegramProgressBar"></div></div>
     </div>
-    <div id="telegramDownloadStats" style="font-size:12px;color:var(--muted)">نجح 0 · فشل 0</div>
+    <div id="telegramDownloadStats" hidden style="font-size:12px;color:var(--muted)">نجح 0 · فشل 0</div>
     <div class="logs-grid" hidden>
       <section class="log-panel"><b>سجل التحميل</b><div id="telegramDownloadLog" class="download-log"></div></section>
       <section class="log-panel"><b>سجل التحويل</b><div id="telegramConvertLog" class="download-log"></div></section>
@@ -1580,7 +1580,7 @@ function loadFiles(entries, folderName, rootHandle, pushHistory, rootUri){
 }
 var nativeBrowserRoot = null, nativeBrowserPath = [], nativeBrowserEntries = [];
 function showNativeBrowser(){
-  startView.hidden = true; folderView.hidden = true; singleView.hidden = true; settingsView.hidden = true; telegramView.hidden = true; editorView.hidden = true;
+  startView.hidden = true; folderView.hidden = true; singleView.hidden = true; settingsView.hidden = true; telegramView.hidden = true; editorView.hidden = true; document.getElementById("downloadChoiceView").hidden=true;
   document.getElementById("nativeBrowserView").hidden = false;
   window.scrollTo(0,0);
 }
@@ -3033,7 +3033,7 @@ function runPackQueue(){
   try{folder=JSON.parse(lsGet(mode==="original"?"lottie-native-originalfolder":"lottie-native-downloadfolder")||"null");logs=JSON.parse(lsGet("lottie-native-logfolder")||"null");}catch(e){}
   if(!token||!folder||!folder.uri||!logs||!logs.uri){showToast(!token?"أضف رمز التوكن أولاً من الإعدادات":(!folder||!folder.uri?(mode==="original"?"اختر مجلد حفظ الحزم الأصلية":"اختر مجلد حفظ حزم JSON"):"اختر مجلد سجل الحزم الدائم"));return;}
   queueRunning=true;item.running=true;item.status="جارٍ التنفيذ";renderPackQueue();
-  $("#telegramProgressWrap").hidden=false;$("#telegramDownloadLog").textContent="";$("#telegramConvertLog").textContent="";$("#telegramDownloadStats").textContent="نجح 0 · فشل 0";$("#telegramView .logs-grid").hidden=false;
+  $("#telegramProgressWrap").hidden=false;$("#telegramDownloadLog").textContent="";$("#telegramConvertLog").textContent="";$("#telegramDownloadStats").textContent="نجح 0 · فشل 0";$("#telegramDownloadStats").hidden=false;$("#telegramView .logs-grid").hidden=false;
   $("#telegramProgressBar").style.width="0%";$("#telegramProgressRing").style.setProperty("--pct",0);$("#telegramProgressPct").textContent="0%";telegramProgressId=nativeCbSeq+1;
   nativeCall("checkPackHistory",{folderUri:logs.uri,link:item.link,mode:mode}).then(function(result){
     if(result&&result.exists&&!item.force)return new Promise(function(resolve,reject){
@@ -3047,7 +3047,7 @@ function runPackQueue(){
   }).then(function(){return nativeCall("downloadTelegramPack",{link:item.link,token:token,folderUri:folder.uri,mode:mode});})
   .then(function(){item.status="مكتملة";return nativeCall("savePackHistory",{folderUri:logs.uri,link:item.link,mode:mode}).then(function(){showToast(mode==="original"?"اكتمل تحميل الحزمة الأصلية كما هي":"اكتمل تنزيل الحزمة وتحويلها إلى JSON");});})
   .catch(function(err){item.status=err.message==="تم تخطي الحزمة الموجودة سابقاً"?"تم التخطي":"فشلت";if(item.status==="فشلت")showToast(err.message||"تعذر تنفيذ الحزمة");})
-  .finally(function(){packQueue.shift();queueRunning=false;renderPackQueue();if(packQueue.length)runPackQueue();else{$("#telegramProgressLabel").textContent="لا توجد حزم قيد التنفيذ";$("#telegramView .logs-grid").hidden=true;$("#telegramDownloadLog").textContent="";$("#telegramConvertLog").textContent="";$("#telegramDownloadStats").textContent="نجح 0 · فشل 0";}});
+  .finally(function(){packQueue.shift();queueRunning=false;renderPackQueue();if(packQueue.length)runPackQueue();else{$("#telegramProgressLabel").textContent="لا توجد حزم قيد التنفيذ";$("#telegramView .logs-grid").hidden=true;$("#telegramDownloadLog").textContent="";$("#telegramConvertLog").textContent="";$("#telegramDownloadStats").textContent="نجح 0 · فشل 0";$("#telegramDownloadStats").hidden=true;}});
 }
 $("#telegramStartBtn").addEventListener("click",function(){
   var link=normalizePackLink($("#telegramLinkInput").value);
