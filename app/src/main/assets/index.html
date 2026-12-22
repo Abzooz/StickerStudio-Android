@@ -119,7 +119,8 @@
     padding:9px 12px; background:#121830; color:var(--ink); min-width:0;
   }
   .search-input:focus{outline:2px solid var(--accent); outline-offset:1px; background:#202849}
-  .select-bar{background:var(--accent-soft); border-color:#6D2233}
+  .select-bar{background:var(--accent-soft); border-color:var(--accent); position:sticky; top:env(safe-area-inset-top, 0px); z-index:120; align-self:stretch; box-shadow:0 8px 22px rgba(0,0,0,.38);}
+  .select-bar[hidden]{display:none !important}
   .select-count{font-weight:800; font-size:14.5px; color:var(--accent-dark)}
 
   main{padding:8px}
