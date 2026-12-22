@@ -6,6 +6,9 @@
 <meta name="screen-orientation" content="portrait">
 <title>ملفات JSON المتحركة</title>
 <style>
+/* تأكيد احترام hidden في كل الشاشات حتى لا تتداخل عناصر شاشة مع أخرى. */
+[hidden]{display:none!important;}
+
   :root{
     --bg:#071521; --surface:#10283A; --ink:#F4FBFF; --muted:#9AB9CC;
     --line:#25465B; --accent:#00C8D7; --accent-dark:#69BFFF; --accent-soft:#123D52;
@@ -2059,7 +2062,9 @@ function goStart(){
   exitSelectionMode();
   unloadAllItems();
   singleView.hidden = true; folderView.hidden = true; settingsView.hidden = true; telegramView.hidden = true;
+  var browserView = document.getElementById("nativeBrowserView"); if(browserView) browserView.hidden = true;
   startView.hidden = false;
+  try { history.replaceState({ view:"start" }, "", location.href); } catch(e){}
   favPanel.hidden = true; startGroup.hidden = false;
   homeGroupEl.hidden = false; galleryGroupEl.hidden = true;
   showStatus(null);
@@ -2071,25 +2076,32 @@ function backFromSettings(){
   else { showFolderView(); schedule(); }
 }
 function goBack(){
+  /* أزرار الرجوع داخل التطبيق تنفذ الانتقال مباشرة؛ لا نعتمد على تأخر history.back(). */
   if(selectionMode){ exitSelectionMode(); return; }
-  if(!telegramView.hidden){ goStart(); return; }
-  var v = history.state && history.state.view;
-  var fromView = editorOpen ? "editor" : (viewerOpen ? "single" : (!settingsView.hidden ? "settings" : "folder"));
-  if(v === "folder" || v === "single" || v === "settings" || v === "editor"){
-    history.back();
-    /* احتياط: إذا لم يصلنا popstate (بعض المتصفحات) نرجع يدوياً لنفس الخطوة */
-    setTimeout(function(){
-      if(fromView === "editor" && editorOpen) closeEditorToSingle(false);
-      else if(fromView === "single" && viewerOpen) closeSingleToFolder(false);
-      else if(fromView === "settings" && !settingsView.hidden){ backFromSettings(); if(settingsReturn !== "start"){ try { history.replaceState({ view:"folder" }, "", location.href); } catch(e){} } }
-      else if(fromView === "folder" && startView.hidden && settingsView.hidden && editorView.hidden) goStart();
-    }, 350);
+  var browserView = document.getElementById("nativeBrowserView");
+  if(browserView && !browserView.hidden){
+    if(nativeBrowserPath.length){ nativeBrowserPath.pop(); renderNativeBrowser(); }
+    else goStart();
     return;
   }
-  if(editorOpen) closeEditorToSingle(true);
-  else if(viewerOpen) closeSingleToFolder(true);
-  else if(!settingsView.hidden) backFromSettings();
-  else goStart();
+  var choiceView = document.getElementById("downloadChoiceView");
+  if(!telegramView.hidden){
+    telegramView.hidden = true;
+    if(choiceView) choiceView.hidden = false;
+    try { history.replaceState({ view:"downloadChoice" }, "", location.href); } catch(e){}
+    return;
+  }
+  if(choiceView && !choiceView.hidden){ goStart(); return; }
+  if(editorOpen){ closeEditorToSingle(false); return; }
+  if(viewerOpen){ closeSingleToFolder(false); return; }
+  if(!settingsView.hidden){
+    backFromSettings();
+    try { history.replaceState({ view:settingsReturn === "start" ? "start" : "folder" }, "", location.href); } catch(e){}
+    return;
+  }
+  if(!folderView.hidden){ goStart(); return; }
+  if(!startView.hidden && !favPanel.hidden){ favPanel.hidden = true; startGroup.hidden = false; return; }
+  goStart();
 }
 window.addEventListener("popstate", function(e){
   if(selectionMode){ exitSelectionMode(); try{history.pushState({view:"folder"},"",location.href);}catch(err){} return; }
@@ -2104,10 +2116,24 @@ window.addEventListener("popstate", function(e){
   } else if(v === "settings"){
     if(settingsView.hidden && !viewerOpen) openSettings(false, settingsReturn);
   } else if(v === "folder"){
+    var choiceView = document.getElementById("downloadChoiceView");
+    if(choiceView) choiceView.hidden = true;
+    telegramView.hidden = true;
     if(viewerOpen) closeSingleToFolder(true);
     else if(!settingsView.hidden) backFromSettings();
+    else showFolderView();
+  } else if(v === "downloadChoice"){
+    startView.hidden = true; folderView.hidden = true; singleView.hidden = true;
+    settingsView.hidden = true; editorView.hidden = true; telegramView.hidden = true;
+    var choiceView = document.getElementById("downloadChoiceView"); if(choiceView) choiceView.hidden = false;
+  } else if(v === "telegram"){
+    startView.hidden = true; folderView.hidden = true; singleView.hidden = true;
+    settingsView.hidden = true; editorView.hidden = true;
+    var choiceView = document.getElementById("downloadChoiceView"); if(choiceView) choiceView.hidden = true;
+    telegramView.hidden = false;
+  } else if(v === "start" || !v){
+    goStart();
   } else {
-    if(!startView.hidden) return;
     goStart();
   }
 });
@@ -3003,7 +3029,7 @@ $("#downloadBtn").addEventListener("click",function(){
   document.getElementById("downloadChoiceView").hidden=false;
   try{history.pushState({view:"downloadChoice"},"",location.href);}catch(e){}
 });
-$("#downloadChoiceBackBtn").addEventListener("click",function(){document.getElementById("downloadChoiceView").hidden=true;goStart();});
+$("#downloadChoiceBackBtn").addEventListener("click",goBack);
 var selectedDownloadMode="json";
 function openTelegramDownload(mode){
   selectedDownloadMode=mode;document.getElementById("downloadChoiceView").hidden=true;
@@ -3015,7 +3041,7 @@ function openTelegramDownload(mode){
 }
 $("#downloadOriginalBtn").addEventListener("click",function(){openTelegramDownload("original");});
 $("#downloadJsonBtn").addEventListener("click",function(){openTelegramDownload("json");});
-$("#telegramBackBtn").addEventListener("click",function(){telegramView.hidden=true;goStart();});
+$("#telegramBackBtn").addEventListener("click",goBack);
 var packQueue=[], queueRunning=false, queueExpanded=false;
 function renderPackQueue(){
   $("#queueCount").textContent=Math.max(0,packQueue.length-(queueRunning?1:0))+"/10";
