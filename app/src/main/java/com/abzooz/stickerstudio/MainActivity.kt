@@ -507,23 +507,42 @@ class MainActivity : ComponentActivity() {
             if (stickers.length() == 0) throw IllegalStateException("حزمة الملصقات فارغة")
             data class Downloaded(val index: Int, val uniqueId: String, val path: String, val temp: File)
             val downloaded = ArrayList<Downloaded>(stickers.length())
-            // المرحلة الأولى: تنزيل كل ملفات الحزمة إلى ملفات مؤقتة قبل بدء التحويل.
-            for (i in 0 until stickers.length()) {
-                val sticker = stickers.getJSONObject(i)
-                val uniqueId = sticker.optString("file_unique_id", "sticker_${i + 1}")
-                val info = requestJson("https://api.telegram.org/bot$encodedToken/getFile?file_id=" +
-                    java.net.URLEncoder.encode(sticker.getString("file_id"), "UTF-8")).getJSONObject("result")
-                val path = info.getString("file_path")
-                val c = URL("https://api.telegram.org/file/bot$encodedToken/$path").openConnection() as HttpURLConnection
-                val temp = File.createTempFile("sticker-${i}-", ".bin", cacheDir)
-                try {
-                    c.connectTimeout = 15000; c.readTimeout = 60000
-                    if (c.responseCode !in 200..299) throw IllegalStateException("فشل تنزيل الملصق ${i + 1}")
-                    c.inputStream.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
-                } finally { c.disconnect() }
-                downloaded.add(Downloaded(i, uniqueId, path, temp))
-                progress(id, ((i + 1) * 45 / stickers.length()).coerceAtLeast(1),
-                    "سجل التحميل: ${i + 1}/${stickers.length()} — اكتمل")
+            // المرحلة الأولى: تنزيل الحزمة كاملة، بثلاث مهام متوازية كحد أقصى.
+            val downloadExecutor = Executors.newFixedThreadPool(3)
+            try {
+                val downloadCompleted = java.util.concurrent.atomic.AtomicInteger(0)
+                val downloadFutures = (0 until stickers.length()).map { i ->
+                    downloadExecutor.submit<Downloaded> {
+                        val sticker = stickers.getJSONObject(i)
+                        val uniqueId = sticker.optString("file_unique_id", "sticker_${i + 1}")
+                        val info = requestJson("https://api.telegram.org/bot$encodedToken/getFile?file_id=" +
+                            java.net.URLEncoder.encode(sticker.getString("file_id"), "UTF-8")).getJSONObject("result")
+                        val path = info.getString("file_path")
+                        val temp = File.createTempFile("sticker-${i}-", ".bin", cacheDir)
+                        try {
+                            val c = URL("https://api.telegram.org/file/bot$encodedToken/$path").openConnection() as HttpURLConnection
+                            try {
+                                c.connectTimeout = 15000; c.readTimeout = 60000
+                                if (c.responseCode !in 200..299) throw IllegalStateException("فشل تنزيل الملصق ${i + 1}")
+                                c.inputStream.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
+                            } finally { c.disconnect() }
+                            val done = downloadCompleted.incrementAndGet()
+                            progress(id, (done * 45 / stickers.length()).coerceAtLeast(1),
+                                "سجل التحميل: الملصق ${i + 1}/${stickers.length()} — $uniqueId — اكتمل")
+                            Downloaded(i, uniqueId, path, temp)
+                        } catch (e: Exception) {
+                            temp.delete()
+                            throw e
+                        }
+                    }
+                }
+                // نجمع النتائج بعد انتهاء المهام؛ لا يبدأ التحويل قبل اكتمال تنزيل الجميع.
+                downloadFutures.forEach { future -> downloaded.add(future.get()) }
+            } catch (e: Exception) {
+                downloaded.forEach { it.temp.delete() }
+                throw e
+            } finally {
+                downloadExecutor.shutdownNow()
             }
             progress(id, 48, "اكتمل تنزيل الحزمة؛ بدء التحويل...")
             val executor = Executors.newFixedThreadPool(3)
