@@ -121,6 +121,25 @@ class MainActivity : ComponentActivity() {
                         }
                         success(request.id, JSONObject().put("count", count))
                     }
+                    "moveToFolder" -> {
+                        val sourceTree = request.args.optString("sourceTreeUri")
+                        if (sourceTree.isNotBlank() && sourceTree == uri.toString()) {
+                            throw IllegalArgumentException("اختر مجلداً مختلفاً عن المجلد الأصلي")
+                        }
+                        val uris = request.args.optJSONArray("uris") ?: JSONArray()
+                        val root = DocumentFile.fromTreeUri(this, uri)
+                            ?: throw IllegalStateException("تعذر فتح مجلد الوجهة")
+                        var count = 0
+                        for (i in 0 until uris.length()) {
+                            val sourceUri = Uri.parse(uris.optString(i))
+                            val name = queryName(sourceUri) ?: "sticker_${i + 1}.json"
+                            if (copyInto(sourceUri, root, name)) {
+                                val source = DocumentFile.fromSingleUri(this, sourceUri)
+                                if (source?.delete() == true) count++
+                            }
+                        }
+                        success(request.id, JSONObject().put("count", count))
+                    }
                     "writeToFolderPicker" -> {
                         val root = DocumentFile.fromTreeUri(this, uri)
                             ?: throw IllegalStateException("تعذر فتح مجلد الحفظ")
@@ -140,6 +159,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
+            isLongClickable = false
+            setOnLongClickListener { true }
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
             settings.allowFileAccess = true
@@ -277,7 +298,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                "pickFolder", "pickSaveFolder", "copyToFolder", "writeToFolderPicker" -> {
+                "pickFolder", "pickSaveFolder", "copyToFolder", "moveToFolder", "writeToFolderPicker" -> {
                     runOnUiThread {
                         if (pending != null) {
                             fail(callbackId, "هناك عملية اختيار مجلد قيد التنفيذ")
