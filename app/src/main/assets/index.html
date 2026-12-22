@@ -7,12 +7,16 @@
 <title>ملفات JSON المتحركة</title>
 <style>
   :root{
-    --bg:#0E1226; --surface:#1B2340; --ink:#FFFFFF; --muted:#9AA3C7;
-    --line:#2A3560; --accent:#FF4D5E; --accent-dark:#FF7A88; --accent-soft:#341624;
-    --danger:#FF8A94; --danger-soft:#3A1622; --radius:14px;
-    --shadow:0 8px 24px rgba(0,0,0,.45);
+    --bg:#071521; --surface:#10283A; --ink:#F4FBFF; --muted:#9AB9CC;
+    --line:#25465B; --accent:#00C8D7; --accent-dark:#69BFFF; --accent-soft:#123D52;
+    --danger:#FF8293; --danger-soft:#3A1D2A; --blue:#087F9C; --purple:#00AFC4; --radius:14px;
+    --shadow:0 8px 24px rgba(0,0,0,.48);
+    --surface-raised:#16364B; --input-bg:#0B2030; --surface-deep:#091C2B;
   }
   *{box-sizing:border-box}
+  /* منع قائمة تحديد النص الافتراضية بالضغط المطوّل داخل التطبيق */
+  html,body,body *{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+  input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
   html{-webkit-text-size-adjust:100%}
   body{
     margin:0; background:var(--bg); color:var(--ink); min-height:100dvh;
@@ -34,36 +38,36 @@
     background:#0E1226;
   }
   .home-group{display:flex; flex-direction:column; align-items:center; gap:12px; width:min(340px,88vw)}
-  .big-btn.home-top-btn{width:min(252px,78vw); height:66px; font-size:19px; color:#fff; background:#FF4D5E; border-color:transparent; box-shadow:0 10px 24px rgba(255,77,94,.35)}
-  .big-btn.home-top-btn:hover{background:#E03447}
+  .big-btn.home-top-btn{width:min(252px,78vw); height:66px; font-size:19px; color:#fff; background:#7C6CFF; border-color:transparent; box-shadow:0 10px 24px rgba(124,108,255,.34)}
+  .big-btn.home-top-btn:hover{background:#6557E8}
   .home-row{display:flex; gap:12px; width:100%}
   .home-row .big-btn{flex:1}
-  .home-group .big-btn svg{width:17px; height:17px; color:#FF7A88}
+  .home-group .big-btn svg{width:17px; height:17px; color:#42BFFF}
   .big-btn.home-top-btn svg{color:#fff}
   .icon-btn.home-gear-btn{position:absolute; top:16px; inset-inline-end:16px; width:48px; height:48px; border-radius:50%; z-index:5}
-  .home-gear-btn svg{width:21px; height:21px; color:#FF7A88}
+  .home-gear-btn svg{width:21px; height:21px; color:#42BFFF}
   .gallery-group{display:flex; flex-direction:column; align-items:center; width:min(340px,88vw)}
   .icon-btn.gallery-back-btn{position:absolute; top:16px; inset-inline-start:16px; width:48px; height:48px; border-radius:50%; z-index:5}
-  .toast{position:fixed; left:50%; bottom:22px; z-index:150; background:#232C4D; border:1px solid var(--line); color:#fff; padding:11px 18px; border-radius:999px; display:flex; align-items:center; gap:8px; font-weight:800; font-size:14px; box-shadow:var(--shadow); opacity:0; transform:translate(-50%,-14px); transition:opacity .22s ease,transform .22s ease; max-width:92vw; text-align:center}
+  .toast{position:fixed; left:50%; bottom:22px; z-index:150; background:#202849; border:1px solid var(--line); color:#fff; padding:11px 18px; border-radius:999px; display:flex; align-items:center; gap:8px; font-weight:800; font-size:14px; box-shadow:var(--shadow); opacity:0; transform:translate(-50%,-14px); transition:opacity .22s ease,transform .22s ease; max-width:92vw; text-align:center}
   .toast.show{opacity:1; transform:translate(-50%,0)}
   .toast .toast-check{color:#4ADE80; font-weight:900}
   .start-group{display:flex; flex-direction:column; align-items:center; gap:12px; width:min(340px,88vw)}
   .start-row{display:flex; gap:12px; width:100%}
   .big-btn{
-    height:52px; border:1.5px solid #2A3560; border-radius:14px;
-    background:#1B2340; color:#C7D2FE;
+    height:52px; border:1.5px solid #303B67; border-radius:14px;
+    background:#171D38; color:#D8D9FF;
     font-size:15.5px; font-weight:800; padding:0 10px;
     display:inline-flex; align-items:center; justify-content:center; gap:8px;
   }
-  .big-btn:hover{background:#232C4D}
+  .big-btn:hover{background:#202849}
   .big-btn:active{transform:scale(.98)}
   .big-btn svg{width:19px;height:19px;flex:0 0 auto}
   #openFolderBtn{
     width:min(252px,78vw); height:66px; font-size:19px; color:#FFFFFF;
-    background:#FF4D5E; border-color:transparent;
-    box-shadow:0 10px 24px rgba(255,77,94,.35);
+    background:#7C6CFF; border-color:transparent;
+    box-shadow:0 10px 24px rgba(124,108,255,.34);
   }
-  #openFolderBtn:hover{background:#E03447}
+  #openFolderBtn:hover{background:#6557E8}
   #openFolderBtn svg{width:23px;height:23px}
   .start-row .big-btn{flex:1}
   .fav-panel{
@@ -74,7 +78,7 @@
   .fav-head .fav-title{font-weight:800; font-size:16px; flex:1}
   .fav-row{
     width:100%; display:flex; align-items:center; gap:10px; text-align:right;
-    background:#232C4D; border:1px solid var(--line); border-radius:12px;
+    background:#202849; border:1px solid var(--line); border-radius:12px;
     padding:12px; min-height:52px; font-weight:700; color:var(--ink); margin-top:8px;
   }
   .fav-row:hover{background:var(--accent-soft)}
@@ -91,7 +95,7 @@
   .info-count{font-size:12.5px; color:var(--muted); text-align:right; white-space:nowrap}
   .icon-btn{
     width:42px; height:42px; flex:0 0 auto; border-radius:11px;
-    border:1px solid var(--line); background:#232C4D; color:var(--ink);
+    border:1px solid var(--line); background:#202849; color:var(--ink);
     display:grid; place-items:center; padding:0;
   }
   .icon-btn:hover{background:var(--accent-soft)}
@@ -118,8 +122,9 @@
     flex:1; min-height:42px; border:1px solid var(--line); border-radius:11px;
     padding:9px 12px; background:#121830; color:var(--ink); min-width:0;
   }
-  .search-input:focus{outline:2px solid var(--accent); outline-offset:1px; background:#232C4D}
-  .select-bar{background:var(--accent-soft); border-color:#6D2233}
+  .search-input:focus{outline:2px solid var(--accent); outline-offset:1px; background:#202849}
+  .select-bar{background:var(--accent-soft); border-color:var(--accent); position:sticky; top:env(safe-area-inset-top, 0px); z-index:120; align-self:stretch; box-shadow:0 8px 22px rgba(0,0,0,.38);}
+  .select-bar[hidden]{display:none !important}
   .select-count{font-weight:800; font-size:14.5px; color:var(--accent-dark)}
 
   main{padding:8px}
@@ -136,7 +141,7 @@
   .media{
     position:relative; overflow:hidden;
     height:var(--mediaH,110px); min-height:46px;
-    background:conic-gradient(#232C4D 25%, #1B2340 0 50%, #232C4D 0 75%, #1B2340 0);
+    background:conic-gradient(#123149 25%, #0B2030 0 50%, #123149 0 75%, #0B2030 0);
     background-size:18px 18px;
   }
   .anim-host{position:absolute; inset:0}
@@ -170,14 +175,14 @@
   .grid.list .name{flex:1; height:auto; text-align:right; padding:0 10px; font-size:13px}
   .sticker-fav-btn{width:164px}
   .setting-num{width:96px; height:54px; border-radius:10px; border:1.5px solid var(--line); background:#121830; color:var(--ink); text-align:center; font-size:20px; font-weight:800}
-  .setting-num:focus{outline:2px solid var(--accent); outline-offset:1px; background:#232C4D}
+  .setting-num:focus{outline:2px solid var(--accent); outline-offset:1px; background:#202849}
 
   /* ===== عرض ملف واحد ===== */
   .single-view{display:flex; flex-direction:column; gap:8px; min-height:calc(100dvh - 16px)}
   .stage{
     flex:1; min-height:240px; position:relative; border-radius:var(--radius); overflow:hidden;
     border:1px solid var(--line);
-    background:conic-gradient(#232C4D 25%, #1B2340 0 50%, #232C4D 0 75%, #1B2340 0);
+    background:conic-gradient(#123149 25%, #0B2030 0 50%, #123149 0 75%, #0B2030 0);
     background-size:24px 24px;
     touch-action:pan-y pinch-zoom;
   }
@@ -202,8 +207,8 @@
   .swatch{width:34px; height:34px; border-radius:9px; border:1px solid var(--line); flex:0 0 auto}
   .mini-btn{min-height:38px; padding:0 14px; border-radius:10px; border:0; background:var(--accent); color:#fff; font-weight:800; font-size:13px; flex:0 0 auto}
   .mini-btn:disabled{opacity:.45}
-  .mini-btn.ghost{background:#232C4D; color:#C7D2FE; border:1px solid var(--line)}
-  .chip-btn{min-height:38px; padding:0 14px; border-radius:999px; border:1.5px solid var(--line); background:#232C4D; color:#C7D2FE; font-weight:800; font-size:13px}
+  .mini-btn.ghost{background:#202849; color:#D8D9FF; border:1px solid var(--line)}
+  .chip-btn{min-height:38px; padding:0 14px; border-radius:999px; border:1.5px solid var(--line); background:#202849; color:#D8D9FF; font-weight:800; font-size:13px}
   .chip-btn.active{background:var(--accent); border-color:var(--accent); color:#fff}
   .txt-input{flex:1; min-width:0; min-height:42px; border:1px solid var(--line); border-radius:10px; background:#121830; color:var(--ink); padding:9px 11px}
   .txt-input:focus{outline:2px solid var(--accent); outline-offset:1px}
@@ -218,7 +223,7 @@
   .cp-gradient{height:170px; border-radius:10px; position:relative; touch-action:none; border:1px solid var(--line)}
   .cp-bar{height:24px; border-radius:8px; position:relative; touch-action:none; border:1px solid var(--line)}
   .cp-hue{background:linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%)}
-  .cp-alpha{background:conic-gradient(#232C4D 25%, #1B2340 0 50%, #232C4D 0 75%, #1B2340 0); background-size:18px 18px}
+  .cp-alpha{background:conic-gradient(#202849 25%, #171D38 0 50%, #202849 0 75%, #171D38 0); background-size:18px 18px}
   .cp-thumb{position:absolute; top:50%; width:20px; height:20px; border-radius:50%; border:3px solid #fff; box-shadow:0 1px 5px rgba(0,0,0,.55); transform:translate(-50%,-50%); pointer-events:none}
   .cp-bar .cp-thumb{width:14px; height:26px; border-radius:6px}
   .cp-row{display:flex; align-items:center; gap:10px}
@@ -229,10 +234,72 @@
   .confirm-actions{display:flex; gap:10px}
   .confirm-btn{flex:1; height:50px; border-radius:12px; font-size:16px; font-weight:800; border:0}
   .confirm-yes{background:var(--accent); color:#fff}
-  .confirm-yes:hover{background:#E03447}
-  .confirm-no{background:#232C4D; color:#C7D2FE; border:1.5px solid var(--line)}
+  .confirm-yes:hover{background:#6557E8}
+  .confirm-no{background:#202849; color:#D8D9FF; border:1.5px solid var(--line)}
   @media (orientation: landscape){ .grid{grid-template-columns:repeat(var(--cols,4), minmax(0,1fr))} }
   @media (prefers-reduced-motion: reduce){ .spinner{animation:none} *{transition:none !important} }
+
+.download-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.download-input{width:100%;min-height:52px;border:1px solid var(--line);border-radius:12px;background:#121830;color:var(--ink);padding:12px;direction:ltr;text-align:left}
+.download-progress{height:10px;border-radius:99px;background:#10172f;border:1px solid var(--line);overflow:hidden}
+.download-progress>div{height:100%;width:0;background:var(--accent);transition:width .2s}
+.download-log{max-height:220px;overflow:auto;background:#121830;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:13px;color:var(--muted);white-space:pre-wrap}
+.settings-row{display:flex;align-items:center;gap:10px;min-height:46px}
+.settings-row .settings-value{flex:1;min-width:0;color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modal-backdrop{position:fixed;inset:0;z-index:2100;background:rgba(3,6,16,.72);display:grid;place-items:center;padding:16px}
+.modal-card{width:min(360px,94vw);background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
+.modal-card input{width:100%;min-height:46px;border:1px solid var(--line);border-radius:10px;background:#121830;color:var(--ink);padding:10px;direction:ltr}
+#globalSettingsBtn{position:fixed;top:16px;bottom:auto;inset-inline-end:14px;z-index:1000;width:52px;height:52px;border-radius:50%;background:var(--accent);color:#fff;border:0;box-shadow:0 8px 20px rgba(124,108,255,.34);display:grid;place-items:center}
+#globalSettingsBtn svg{width:24px;height:24px}\n.home-gear-btn{display:none}
+#settingsSortPopup{position:fixed;inset:0;z-index:2000;background:rgba(3,6,16,.72);display:grid;place-items:center;padding:16px}
+#settingsSortPopup .modal-card{max-height:85vh;overflow:auto}
+
+.toast{top:50%;bottom:auto;background:#F4F4F7;color:#172033;border:1px solid #D7DCE8;border-radius:14px;transform:translate(-50%,-60%);box-shadow:0 12px 34px rgba(0,0,0,.38);max-width:min(88vw,420px);white-space:normal}
+.toast.show{transform:translate(-50%,-50%)}
+.toast .toast-check{color:#16A34A}
+.home-gear-btn{display:none}
+
+
+.queue-entry{display:flex;gap:8px;align-items:center}.queue-entry .download-input{flex:1;min-width:0}.queue-entry .big-btn{min-width:82px;background:linear-gradient(135deg,#6557E8,#3288E8);color:#fff;border:0}.queue-toggle{display:flex;align-items:center;gap:10px;width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:#202849;color:var(--ink);font-weight:800;text-align:right}.queue-toggle span:first-child{flex:1}.queue-items{display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto;padding:4px 2px}.queue-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#111A35;min-width:0}.queue-item .queue-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}.queue-item small{color:var(--muted);font-size:11px}.queue-remove{border:0;background:transparent;color:#FF8998;font-size:18px;padding:2px 6px}.active-pack-row{display:flex;align-items:center;gap:12px}.active-pack-row>b{flex:1;min-width:0}.progress-ring{--pct:0;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#8B75FF calc(var(--pct)*1%),#303B67 0);position:relative;flex:0 0 auto;box-shadow:0 0 18px #6557E855}.progress-ring:before{content:"";position:absolute;inset:5px;border-radius:50%;background:#171D38}.progress-ring span{position:relative;font-size:12px;font-weight:900;direction:ltr}.logs-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.log-panel{min-width:0;display:flex;flex-direction:column;gap:6px}.log-panel>b{font-size:13px}.log-panel .download-log{height:220px;min-height:220px;max-height:220px;overflow-y:auto;padding:10px;font-size:12px;line-height:1.65}.download-progress>div{background:linear-gradient(90deg,#7665FF,#36A1FF)}
+
+  /* Deep Ocean theme — unified component colors */
+  .start-view{background:var(--bg)}
+  .big-btn,.icon-btn,.fav-row,.queue-toggle,.mini-btn.ghost,.chip-btn,.confirm-no{
+    background:var(--surface-raised);color:var(--ink);border-color:var(--line)
+  }
+  .big-btn:hover,.icon-btn:hover,.fav-row:hover,.queue-toggle:hover,.mini-btn.ghost:hover,.chip-btn:hover,.confirm-no:hover{background:#1B435A}
+  .big-btn.home-top-btn,#openFolderBtn,#globalSettingsBtn{background:linear-gradient(135deg,#087F9C,#00C8D7);color:#F4FBFF;box-shadow:0 8px 22px rgba(0,200,215,.22)}
+  .big-btn.home-top-btn:hover,#openFolderBtn:hover{background:linear-gradient(135deg,#066D88,#00AFC4)}
+  .home-group .big-btn svg,.home-gear-btn svg{color:#69BFFF}
+  .toast{background:#102F43;color:#F4FBFF;border:1px solid #28718A}
+  .toast .toast-check{color:#35D6A0}
+  .status{border-color:#8A4050}
+  .icon-btn.active{border-color:var(--accent);background:var(--accent-soft)}
+  .search-input,.setting-num,.txt-input,.num-input,.download-input,.download-log,.modal-card input,.thumb{
+    background:var(--input-bg);border-color:var(--line);color:var(--ink)
+  }
+  .search-input:focus,.setting-num:focus,.txt-input:focus{background:#123149}
+  .select-bar{background:var(--accent-soft);border-color:var(--accent)}
+  .media,.stage,.cp-alpha{background-color:var(--surface-deep)}
+  .media,.stage{background-image:conic-gradient(#123149 25%,#0B2030 0 50%,#123149 0 75%,#0B2030 0)}
+  .card.selected,.row-item.sel{border-color:var(--accent)}
+  .row-item{background:var(--surface);border-color:var(--line)}
+  .editor-tabs{background:var(--surface);border-color:var(--line)}
+  .editor-tab.active,.mini-btn,.chip-btn.active,.confirm-yes{background:var(--accent);color:#06202B}
+  .confirm-yes:hover{background:#00AFC4}
+  .queue-entry .big-btn{background:linear-gradient(135deg,#087F9C,#00C8D7);color:#06202B}
+  .queue-toggle{background:var(--surface-raised)}
+  .queue-item{background:#0D2638;border-color:var(--line)}
+  .queue-remove{color:#FF8293}
+  .progress-ring{background:conic-gradient(var(--accent) calc(var(--pct)*1%),#25465B 0);box-shadow:0 0 16px rgba(0,200,215,.22)}
+  .progress-ring:before{background:var(--surface)}
+  .download-progress{background:#0B2030;border-color:var(--line)}
+  .download-progress>div{background:linear-gradient(90deg,#087F9C,#00C8D7,#69BFFF)}
+  #globalSettingsBtn{background:linear-gradient(135deg,#087F9C,#00C8D7)}
+  .fav-row svg,.icon-btn svg{color:var(--accent-dark)}
+  .check-badge{background:var(--accent);color:#06202B}
+  .active-pack-row{color:var(--ink)}
+
 </style>
 </head>
 <body>
@@ -298,6 +365,42 @@
   </section>
 </main>
 
+<!-- ===== متصفح الملفات الداخلي ===== -->
+<main id="nativeBrowserView" class="folder-view" hidden>
+  <div class="bar">
+    <button type="button" class="icon-btn" id="nativeBrowserBack" aria-label="رجوع">←</button>
+    <div class="info-text"><div class="info-name" id="nativeBrowserTitle">متصفح الملفات</div><div class="info-count" id="nativeBrowserPath">اختر مجلداً</div></div>
+  </div>
+  <div style="display:flex;gap:8px;padding:12px 14px">
+    <button type="button" class="big-btn" id="nativeBrowserUp" style="flex:1">المجلد السابق</button>
+    <button type="button" class="big-btn" id="nativeBrowserChoose" style="flex:1">اختيار مجلد آخر</button>
+  </div>
+  <div id="nativeBrowserList" style="padding:4px 12px 24px"></div>
+  <p id="nativeBrowserEmpty" class="fav-empty" hidden>هذا المجلد فارغ أو لا يحتوي مجلدات أو ملفات JSON.</p>
+</main>
+
+<!-- ===== تحميل ملصقات تيليجرام ===== -->
+<main id="telegramView" class="folder-view" hidden>
+  <div class="bar"><button type="button" class="icon-btn" id="telegramBackBtn" aria-label="رجوع">←</button><div class="info-text"><div class="info-name">تحميل ملصقات تيليجرام</div></div></div>
+  <section class="download-card">
+    <div class="queue-entry">
+      <input class="download-input" id="telegramLinkInput" type="url" placeholder="" autocomplete="off" aria-label="رابط حزمة تيليجرام">
+      <button type="button" class="big-btn" id="telegramStartBtn">إضافة</button>
+    </div>
+    <button type="button" class="queue-toggle" id="queueToggleBtn" aria-expanded="false"><span>قائمة الانتظار</span><span id="queueCount">0/10</span><span id="queueChevron">⌄</span></button>
+    <div id="queuePanel" hidden><div id="queueItems" class="queue-items"></div></div>
+    <div id="telegramProgressWrap" hidden>
+      <div class="active-pack-row"><b id="telegramProgressLabel">جاري الاتصال...</b><div class="progress-ring" id="telegramProgressRing"><span id="telegramProgressPct">0%</span></div></div>
+      <div class="download-progress"><div id="telegramProgressBar"></div></div>
+    </div>
+    <div class="logs-grid">
+      <section class="log-panel"><b>سجل التحميل</b><div id="telegramDownloadLog" class="download-log"></div></section>
+      <section class="log-panel"><b>سجل التحويل</b><div id="telegramConvertLog" class="download-log"></div></section>
+    </div>
+    <div id="telegramLog" class="download-log" hidden></div>
+  </section>
+</main>
+
 <!-- ===== صفحة المجلد ===== -->
 <main id="folderView" class="folder-view" hidden>
   <div class="bar">
@@ -356,6 +459,9 @@
     <button type="button" class="icon-btn" id="rangeSelectBtn" aria-label="تحديد من الأول إلى الأخير" title="تحديد من الأول إلى الأخير">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M7 12h10M9 8l-2 4 2 4M15 8l2 4-2 4"/></svg>
     </button>
+    <button type="button" class="icon-btn" id="selMoveBtn" aria-label="نقل المحدد" title="نقل">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10a4 4 0 0 1 4 4v1M14 4l4 4-4 4M20 17H10a4 4 0 0 1-4-4v-1M10 20l-4-4 4-4"/></svg>
+    </button>
     <button type="button" class="icon-btn" id="selCopyBtn" aria-label="نسخ المحدد" title="نسخ">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>
     </button>
@@ -384,21 +490,30 @@
       <div style="text-align:center"><input class="setting-num" id="rowsInput" type="text" inputmode="numeric" maxlength="1" value="4" aria-label="عدد الصفوف الظاهرة"><div style="color:var(--muted);font-size:12px;margin-top:5px">الصفوف</div></div>
     </div>
   </div>
-  <div class="bar" style="flex-direction:column;align-items:stretch;padding:10px 12px">
-    <b style="margin-bottom:4px">طريقة الفرز</b>
+  <div class="bar" style="flex-direction:column;align-items:stretch;gap:8px">
+    <b>طريقة الفرز</b><button type="button" class="popup-item" id="settingsSortOpenBtn">اختيار طريقة الفرز ▾</button>
+  </div>
+  <div id="settingsSortPopup" hidden><div class="modal-card">
+    <b>طريقة الفرز</b>
     <button type="button" class="popup-item settings-sort-item" data-sort="name-asc">بالاسم تصاعدي<span class="tick" hidden>✓</span></button>
     <button type="button" class="popup-item settings-sort-item" data-sort="name-desc">بالاسم تنازلي<span class="tick" hidden>✓</span></button>
     <button type="button" class="popup-item settings-sort-item" data-sort="size-asc">بالحجم تصاعدي<span class="tick" hidden>✓</span></button>
     <button type="button" class="popup-item settings-sort-item" data-sort="size-desc">بالحجم تنازلي<span class="tick" hidden>✓</span></button>
-    <button type="button" class="popup-item settings-sort-item" data-sort="date-desc">بالتاريخ الاحدث<span class="tick" hidden>✓</span></button>
-    <button type="button" class="popup-item settings-sort-item" data-sort="date-asc">بالتاريخ الاقدم<span class="tick" hidden>✓</span></button>
+    <button type="button" class="popup-item settings-sort-item" data-sort="date-desc">بالتاريخ الأحدث<span class="tick" hidden>✓</span></button>
+    <button type="button" class="popup-item settings-sort-item" data-sort="date-asc">بالتاريخ الأقدم<span class="tick" hidden>✓</span></button>
+    <button type="button" class="mini-btn ghost" id="settingsSortCloseBtn">إغلاق</button>
+  </div></div>
+  <div class="bar" style="flex-direction:column;align-items:stretch;gap:8px">
+    <b>رمز التوكن</b><div class="settings-row"><span class="settings-value" id="tokenStatus">غير مضاف</span><span id="tokenCheck" hidden style="color:#4ADE80;font-weight:900">✓</span><button type="button" class="mini-btn" id="setTokenBtn">إضافة / تعديل</button></div>
   </div>
   <div class="bar" style="flex-direction:column;align-items:stretch;gap:8px">
-    <b>مجلد الحفظ</b>
-    <div style="display:flex;align-items:center;gap:10px">
-      <span id="saveFolderName" style="flex:1;color:var(--muted);font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">غير محدد — سيُسأل عند الحفظ</span>
-      <button type="button" class="mini-btn" id="pickSaveFolderBtn">اختيار مجلد</button>
-    </div>
+    <b>مجلد حفظ التحرير</b><div class="settings-row"><span id="saveFolderName" class="settings-value">غير محدد</span><button type="button" class="mini-btn" id="pickSaveFolderBtn">اختيار مجلد</button></div>
+  </div>
+  <div class="bar" style="flex-direction:column;align-items:stretch;gap:8px">
+    <b>مجلد حفظ الملصقات المحمّلة</b><div class="settings-row"><span id="downloadFolderName" class="settings-value">غير محدد</span><button type="button" class="mini-btn" id="pickDownloadFolderBtn">اختيار مجلد</button></div>
+  </div>
+  <div class="bar" style="flex-direction:column;align-items:stretch;gap:8px">
+    <b>مجلد حفظ السجلات</b><div class="settings-row"><span id="logFolderName" class="settings-value">غير محدد</span><button type="button" class="mini-btn" id="pickLogFolderBtn">اختيار مجلد</button></div>
   </div>
 </main>
 
@@ -574,6 +689,14 @@
 
 <input id="dirInput" type="file" webkitdirectory directory multiple accept=".json,application/json" hidden>
 
+<div id="tokenModal" class="modal-backdrop" hidden><div class="modal-card"><b>إضافة رمز توكن تيليجرام</b><input id="tokenInput" type="password" placeholder="ألصق الرمز هنا" autocomplete="off"><div style="display:flex;gap:8px"><button type="button" class="mini-btn" id="saveTokenBtn" style="flex:1">حفظ</button><button type="button" class="mini-btn ghost" id="cancelTokenBtn" style="flex:1">إلغاء</button></div></div>
+<div id="duplicatePackModal" class="modal-backdrop" hidden>
+  <div class="modal-card">
+    <b>تأكيد إعادة التحميل</b>
+    <div>لقد قمت بتحميل هذه الحزمة من قبل. هل تريد تحميلها من جديد؟</div>
+    <div style="display:flex;gap:8px"><button type="button" class="mini-btn" id="duplicateYes" style="flex:1">نعم، أعد التحميل</button><button type="button" class="mini-btn ghost" id="duplicateNo" style="flex:1">إلغاء</button></div>
+  </div>
+</div></div>
 <div id="toast" class="toast" hidden><span class="toast-check">✓</span><span id="toastText"></span></div>
 
 <div id="confirmOverlay" class="confirm-overlay" hidden>
@@ -592,7 +715,7 @@
 (function(){
 "use strict";
 var $ = function(s){ return document.querySelector(s); };
-var startView = $("#startView"), folderView = $("#folderView"), singleView = $("#singleView"), settingsView = $("#settingsView");
+var startView = $("#startView"), folderView = $("#folderView"), singleView = $("#singleView"), settingsView = $("#settingsView"), telegramView = $("#telegramView");
 var gridEl = $("#grid"), sentinelEl = $("#sentinel"), statusEl = $("#statusMsg");
 var dirInput = $("#dirInput");
 var folderNameEl = $("#folderName"), fileCountEl = $("#fileCount");
@@ -628,8 +751,26 @@ var singleFolderNameEl = $("#singleFolderName"), singleFileNameEl = $("#singleFi
 var EDIT_APP_PACKAGE = "";
 /* ===== جسر التطبيق الأصلي (يعمل فقط داخل تطبيق الأندرويد) ===== */
 var NATIVE = typeof window.AndroidApp !== "undefined" && !!window.AndroidApp && typeof window.AndroidApp.call === "function";
-var nativeCbs = {}, nativeCbSeq = 1;
+var nativeCbs = {}, nativeCbSeq = 1, telegramProgressId = 0;
 var currentRootUri = null;
+window.__nativeProgress = function(id, percent, message){
+  if(id !== telegramProgressId) return;
+  var p=Math.max(0,Math.min(100,Number(percent)||0));
+  $("#telegramProgressBar").style.width=p+"%"; $("#telegramProgressPct").textContent=p+"%"; $("#telegramProgressRing").style.setProperty("--pct",p); $("#telegramProgressLabel").textContent=message||"جاري التنفيذ...";
+  var text=String(message||"");
+  var isConvert=text.indexOf("سجل التحويل:")===0;
+  var isDownload=text.indexOf("سجل التحميل:")===0;
+  if(isConvert || isDownload){
+    var target=isConvert ? $("#telegramConvertLog") : $("#telegramDownloadLog");
+    var match=text.match(/—\\s*([^—]+?)\\s*—\\s*(اكتمل|فشل)/);
+    if(match){
+      var stickerName=match[1].trim();
+      var mark=match[2]==="اكتمل" ? "✓" : "✕";
+      target.textContent+=(target.textContent?"\\n":"")+stickerName+"  "+mark;
+      target.scrollTop=target.scrollHeight;
+    }
+  }
+};
 window.__nativeResult = function(id, ok, payload){
   var cb = nativeCbs[id]; if(!cb) return;
   delete nativeCbs[id];
@@ -848,6 +989,7 @@ function addSelectedStickersToFavorites(){
   });
   updateSingleStar();
   syncStickerFavBadges();
+  exitSelectionMode();
   if(added === 1) showToast("تم اضافة الملصق للمفضلة");
   else if(added > 1) showToast("تم اضافة العناصر للمفضلة");
   else showToast("العناصر موجودة في المفضلة سابقاً");
@@ -1345,12 +1487,15 @@ function showGalleryHome(){
   startGroup.hidden = false;
 }
 function showFolderView(){
-  startView.hidden = true; singleView.hidden = true; settingsView.hidden = true; editorView.hidden = true; folderView.hidden = false;
+  startView.hidden = true; singleView.hidden = true; settingsView.hidden = true; editorView.hidden = true; telegramView.hidden = true; var browserView = document.getElementById("nativeBrowserView"); if(browserView) browserView.hidden = true; folderView.hidden = false;
+  var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "none";
 }
 function openSettings(push, ret){
   settingsReturn = ret === "start" ? "start" : "folder";
   closeMenus();
-  startView.hidden = true; singleView.hidden = true; folderView.hidden = true; settingsView.hidden = false;
+  /* الإعدادات شاشة مستقلة؛ أخفِ شاشة التحميل والمحرر حتى لا يبقى حقل الرابط خلفها. */
+  startView.hidden = true; singleView.hidden = true; folderView.hidden = true; editorView.hidden = true; telegramView.hidden = true; var browserView = document.getElementById("nativeBrowserView"); if(browserView) browserView.hidden = true; settingsView.hidden = false;
+  var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "none";
   if(colsInput) colsInput.value = String(gridCols);
   if(rowsInput) rowsInput.value = String(gridRows);
   updateSortTicks();
@@ -1406,14 +1551,62 @@ function loadFiles(entries, folderName, rootHandle, pushHistory, rootUri){
   window.scrollTo(0, 0);
   schedule();
 }
+var nativeBrowserRoot = null, nativeBrowserPath = [];
+function showNativeBrowser(){
+  startView.hidden = true; folderView.hidden = true; singleView.hidden = true; settingsView.hidden = true; telegramView.hidden = true; editorView.hidden = true;
+  document.getElementById("nativeBrowserView").hidden = false;
+  window.scrollTo(0,0);
+}
+function renderNativeBrowser(){
+  var path = nativeBrowserPath.join("/");
+  $("#nativeBrowserPath").textContent = path || (nativeBrowserRoot && nativeBrowserRoot.name) || "المجلد الرئيسي";
+  $("#nativeBrowserTitle").textContent = nativeBrowserPath.length ? nativeBrowserPath[nativeBrowserPath.length-1] : (nativeBrowserRoot && nativeBrowserRoot.name) || "متصفح الملفات";
+  $("#nativeBrowserList").innerHTML = '<div style="padding:18px;text-align:center">جارٍ قراءة المجلد...</div>';
+  $("#nativeBrowserEmpty").hidden = true;
+  nativeCall("listDirectory",{treeUri:nativeBrowserRoot.uri,path:path}).then(function(result){
+    var list = $("#nativeBrowserList"); list.innerHTML = "";
+    var entries = result.entries || [];
+    $("#nativeBrowserEmpty").hidden = entries.length !== 0;
+    entries.forEach(function(entry){
+      var row = document.createElement("button");
+      row.type = "button"; row.className = "big-btn";
+      row.style.cssText = "width:100%;display:flex;align-items:center;justify-content:flex-start;gap:12px;margin:6px 0;text-align:right;min-height:54px";
+      var icon = document.createElement("span"); icon.textContent = entry.directory ? "📁" : "📄"; icon.style.fontSize = "22px";
+      var label = document.createElement("span"); label.textContent = entry.name; label.style.cssText = "overflow-wrap:anywhere;flex:1;text-align:right";
+      var meta = document.createElement("small"); meta.textContent = entry.directory ? "مجلد" : "JSON";
+      row.appendChild(icon); row.appendChild(label); row.appendChild(meta);
+      row.addEventListener("click",function(){
+        if(entry.directory){ nativeBrowserPath.push(entry.name); renderNativeBrowser(); return; }
+        nativeCall("readText",{uri:entry.uri}).then(function(content){
+          var file = new File([content],entry.name,{type:"application/json"});
+          loadFiles([{file:file,name:entry.name,relPath:entry.name,parent:null}],entry.name,null,false);
+          document.getElementById("nativeBrowserView").hidden = true;
+          openEditor(0,true);
+        }).catch(function(err){showToast(err.message || "تعذرت قراءة الملف");});
+      });
+      list.appendChild(row);
+    });
+  }).catch(function(err){
+    $("#nativeBrowserList").innerHTML = "";
+    $("#nativeBrowserEmpty").hidden = false;
+    showToast(err.message || "تعذر عرض محتويات المجلد");
+  });
+}
+function chooseNativeBrowserRoot(){
+  nativeCall("pickFolder",{}).then(function(res){
+    nativeBrowserRoot = {uri:res.uri,name:res.name || "مجلد"};
+    nativeBrowserPath = [];
+    try { localStorage.setItem("lottie-native-last",JSON.stringify(nativeBrowserRoot)); } catch(e){}
+    showNativeBrowser(); renderNativeBrowser();
+  }).catch(function(err){if(err && err.message!=="cancelled") showToast(err.message || "تعذر اختيار المجلد");});
+}
+$("#nativeBrowserBack").addEventListener("click",function(){goStart();});
+$("#nativeBrowserUp").addEventListener("click",function(){if(nativeBrowserPath.length){nativeBrowserPath.pop();renderNativeBrowser();}else goStart();});
+$("#nativeBrowserChoose").addEventListener("click",chooseNativeBrowserRoot);
 function pickFolder(){
   tryLockPortrait();
   if(NATIVE){
-    nativeCall("pickFolder", {}).then(function(res){
-      var files = (res && res.files || []).map(function(e){ return { uri:e.uri, name:e.name, relPath:e.relPath, size:e.size, modified:e.modified, parent:res.uri }; });
-      try { localStorage.setItem("lottie-native-last", JSON.stringify({ uri:res.uri, name:res.name })); } catch(e){}
-      loadFiles(files, res.name || "مجلد", null, true, res.uri);
-    }).catch(function(err){ if(err && err.message !== "cancelled") showStatus("تعذر فتح المجلد."); });
+    chooseNativeBrowserRoot();
     return;
   }
   if(window.showDirectoryPicker){
@@ -1531,6 +1724,56 @@ function uniqueDestName(destHandle, name){
     }).catch(function(){ return candidate; });
   }
   return check();
+}
+function moveItems(list){
+  if(!list.length) return;
+  var uris = list.map(function(it){ return it.uri; }).filter(Boolean);
+  if(NATIVE){
+    if(uris.length !== list.length){ showStatus("النقل يحتاج فتح المجلد من داخل التطبيق."); return; }
+    nativeCall("moveToFolder", { uris:uris, sourceTreeUri:currentRootUri || "" }).then(function(res){
+      var n = (res && res.count) || 0;
+      if(!n){ showStatus("لم يتم نقل أي ملف."); return; }
+      var moved = {};
+      (res.uris || []).forEach(function(u){ moved[u] = true; });
+      items = items.filter(function(it){ return !moved[it.uri]; });
+      items.forEach(function(it,i){ it.index=i; });
+      updateFolderInfo(); exitSelectionMode(); renderGridOnly();
+      showToast(n === 1 ? "تم نقل الملف" : "تم نقل " + n + " ملفات");
+    }).catch(function(err){ if(err && err.message !== "cancelled") showStatus(err.message || "تعذر نقل الملفات."); });
+    return;
+  }
+  if(!window.showDirectoryPicker){ showStatus("النقل يحتاج متصفحاً يدعم اختيار المجلدات."); return; }
+  var movedCount=0, failed=false;
+  window.showDirectoryPicker({mode:"readwrite"}).then(function(dest){
+    var chain=Promise.resolve();
+    list.forEach(function(item){
+      chain=chain.then(function(){
+        if(!item.parent || !item.parent.removeEntry){ failed=true; return; }
+        return ensurePermission(item.parent,"readwrite").then(function(ok){
+          if(!ok){ failed=true; return; }
+          return uniqueDestName(dest,item.name).then(function(name){
+            return dest.getFileHandle(name,{create:true}).then(function(fh){
+              return fh.createWritable().then(function(w){
+                return item.file.arrayBuffer().then(function(buf){return w.write(buf);})
+                  .then(function(){return w.close();})
+                  .then(function(){return item.parent.removeEntry(item.name);})
+                  .then(function(){item._moved=true;movedCount++;});
+              });
+            });
+          });
+        }).catch(function(){failed=true;});
+      });
+    });
+    return chain;
+  }).then(function(){
+    if(movedCount){
+      items=items.filter(function(it){return !it._moved;});
+      items.forEach(function(it,i){it.index=i;});
+      updateFolderInfo();exitSelectionMode();renderGridOnly();
+      showToast(movedCount===1?"تم نقل الملف":"تم نقل "+movedCount+" ملفات");
+    }
+    if(failed) showStatus("تم نقل بعض الملفات فقط؛ راجع المجلد الوجهة.");
+  }).catch(function(err){if(err && err.name!=="AbortError") showStatus("تعذر فتح مجلد الوجهة للنقل.");});
 }
 function copyItems(list){
   if(!list.length) return;
@@ -1689,6 +1932,7 @@ function commitStep(dir){
 }
 function stepViewer(dir){ commitStep(dir); }
 function openSingle(idx, push){
+  var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "none";
   if(!items[idx]) return;
   if(!viewerOpen) savedScroll = window.scrollY;
   viewerOpen = true; viewerIndex = idx;
@@ -1759,6 +2003,7 @@ stage.addEventListener("pointercancel", function(){
 
 /* ===== الرجوع: زر ظاهر + سجل المتصفح ===== */
 function goStart(){
+  var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "grid";
   viewerOpen = false; viewerToken++;
   editorOpen = false; editorToken++;
   if(editorAnim){ try{ editorAnim.destroy(); }catch(e){} editorAnim = null; }
@@ -1768,7 +2013,7 @@ function goStart(){
   closeMenus();
   exitSelectionMode();
   unloadAllItems();
-  singleView.hidden = true; folderView.hidden = true; settingsView.hidden = true;
+  singleView.hidden = true; folderView.hidden = true; settingsView.hidden = true; telegramView.hidden = true;
   startView.hidden = false;
   favPanel.hidden = true; startGroup.hidden = false;
   homeGroupEl.hidden = false; galleryGroupEl.hidden = true;
@@ -1781,6 +2026,8 @@ function backFromSettings(){
   else { showFolderView(); schedule(); }
 }
 function goBack(){
+  if(selectionMode){ exitSelectionMode(); return; }
+  if(!telegramView.hidden){ goStart(); return; }
   var v = history.state && history.state.view;
   var fromView = editorOpen ? "editor" : (viewerOpen ? "single" : (!settingsView.hidden ? "settings" : "folder"));
   if(v === "folder" || v === "single" || v === "settings" || v === "editor"){
@@ -1800,6 +2047,7 @@ function goBack(){
   else goStart();
 }
 window.addEventListener("popstate", function(e){
+  if(selectionMode){ exitSelectionMode(); try{history.pushState({view:"folder"},"",location.href);}catch(err){} return; }
   var v = e.state && e.state.view;
   if(v === "galleryHome"){
     if(!startView.hidden && !homeGroupEl.hidden) showGalleryHome();
@@ -2024,7 +2272,7 @@ function cpUpdateUI(){
   cpGradThumb.style.top = ((1 - cpState.v) * 100) + "%";
   cpHueThumb.style.left = (cpState.h / 360 * 100) + "%";
   cpAlphaThumb.style.left = (cpState.a * 100) + "%";
-  cpAlpha.style.background = "linear-gradient(to right, rgba(0,0,0,0), rgba(" + Math.round(rgb[0] * 255) + "," + Math.round(rgb[1] * 255) + "," + Math.round(rgb[2] * 255) + ",1)), conic-gradient(#232C4D 25%, #1B2340 0 50%, #232C4D 0 75%, #1B2340 0)";
+  cpAlpha.style.background = "linear-gradient(to right, rgba(0,0,0,0), rgba(" + Math.round(rgb[0] * 255) + "," + Math.round(rgb[1] * 255) + "," + Math.round(rgb[2] * 255) + ",1)), conic-gradient(#202849 25%, #171D38 0 50%, #202849 0 75%, #171D38 0)";
   cpAlpha.style.backgroundSize = "auto, 18px 18px";
   cpPreview.style.background = hex;
   if(document.activeElement !== cpHex) cpHex.value = hex;
@@ -2114,7 +2362,7 @@ function buildShapesList(){
   if(!groups.length){ shapeGroupsListEl.innerHTML = '<div class="bar">ما فيه أشكال (paths) في هذا الملف</div>'; return; }
   groups.forEach(function(g, gi){
     var head = document.createElement("div");
-    head.className = "bar"; head.style.background = "#232C4D";
+    head.className = "bar"; head.style.background = "#16364B";
     head.innerHTML = '<b>Group ' + (gi + 1) + '</b><span style="flex:1"></span><span style="color:var(--muted);font-size:13px">' + g.paths.length + ' shapes</span>';
     shapeGroupsListEl.appendChild(head);
     g.paths.forEach(function(sh, pi){
@@ -2704,8 +2952,85 @@ $("#galleryBackBtn").addEventListener("click", function(){
   if(history.state && history.state.view === "galleryHome") history.back();
 });
 $("#homeSettingsBtn").addEventListener("click", function(){ openSettings(true, "start"); });
-$("#downloadBtn").addEventListener("click", function(){ showToast("قريباً — قسم تحميل الملصقات يُضاف لاحقاً"); });
-$("#convertBtn").addEventListener("click", function(){ showToast("قريباً — قسم تحويل الملصقات يُضاف لاحقاً"); });
+$("#downloadBtn").addEventListener("click", function(){
+  var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "none";
+  startView.hidden=true; folderView.hidden=true; settingsView.hidden=true; singleView.hidden=true; editorView.hidden=true; telegramView.hidden=false;
+  $("#telegramLinkInput").value=""; $("#telegramProgressWrap").hidden=!queueRunning; renderPackQueue();
+  if(!lsGet("lottie-telegram-token")) showToast("أضف رمز التوكن أولاً من الإعدادات");
+  try{history.pushState({view:"telegram"},"",location.href);}catch(e){}
+});
+$("#telegramBackBtn").addEventListener("click",function(){telegramView.hidden=true;goStart();});
+var packQueue=[], queueRunning=false, queueExpanded=false;
+function renderPackQueue(){
+  $("#queueCount").textContent=Math.max(0,packQueue.length-(queueRunning?1:0))+"/10";
+  $("#queueItems").innerHTML="";
+  packQueue.forEach(function(item,index){
+    var row=document.createElement("div");row.className="queue-item";
+    var name=document.createElement("span");name.className="queue-name";name.textContent=item.link.split("/").pop();
+    var status=document.createElement("small");status.textContent=item.status;
+    row.appendChild(name);row.appendChild(status);
+    if(!item.running){var del=document.createElement("button");del.type="button";del.className="queue-remove";del.textContent="×";del.setAttribute("aria-label","حذف من الانتظار");del.onclick=function(){packQueue.splice(index,1);renderPackQueue();};row.appendChild(del);}
+    $("#queueItems").appendChild(row);
+  });
+  $("#queuePanel").hidden=!queueExpanded;
+  $("#queueToggleBtn").setAttribute("aria-expanded",String(queueExpanded));
+  $("#queueChevron").textContent=queueExpanded?"⌃":"⌄";
+}
+$("#queueToggleBtn").addEventListener("click",function(){queueExpanded=!queueExpanded;renderPackQueue();});
+function normalizePackLink(value){
+  try{var raw=String(value||"").trim();if(!raw)return null;var url=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)?raw:"https://"+raw);
+    var host=url.hostname.toLowerCase().replace(/^www\./,"");if((host!=="t.me"&&host!=="telegram.me")||(url.protocol!=="http:"&&url.protocol!=="https:"))return null;
+    var parts=url.pathname.split("/").filter(Boolean);if(parts.length!==2)return null;var kind=parts[0].toLowerCase(),pack=decodeURIComponent(parts[1]);
+    if((kind!=="addstickers"&&kind!=="addemoji")||!/^[A-Za-z0-9_]{1,64}$/.test(pack))return null;return "https://t.me/"+kind+"/"+pack;
+  }catch(e){return null;}
+}
+function runPackQueue(){
+  if(queueRunning||!packQueue.length)return;
+  var token=lsGet("lottie-telegram-token"),folder=null,logs=null;
+  try{folder=JSON.parse(lsGet("lottie-native-downloadfolder")||"null");logs=JSON.parse(lsGet("lottie-native-logfolder")||"null");}catch(e){}
+  if(!token||!folder||!folder.uri||!logs||!logs.uri){showToast(!token?"أضف رمز التوكن أولاً من الإعدادات":(!folder||!folder.uri?"اختر مجلد حفظ الملصقات من الإعدادات":"اختر مجلد حفظ السجلات من الإعدادات"));return;}
+  queueRunning=true;var item=packQueue[0];item.running=true;item.status="جارٍ التنفيذ";renderPackQueue();
+  $("#telegramProgressWrap").hidden=false;$("#telegramDownloadLog").textContent="";$("#telegramConvertLog").textContent="";
+  $("#telegramProgressBar").style.width="0%";$("#telegramProgressRing").style.setProperty("--pct",0);$("#telegramProgressPct").textContent="0%";
+  telegramProgressId=nativeCbSeq+1; // معرف استدعاء downloadTelegramPack بعد checkPackHistory
+  nativeCall("checkPackHistory",{folderUri:logs.uri,link:item.link}).then(function(result){
+    if(result&&result.exists&&!item.force){
+      return new Promise(function(resolve,reject){
+        $("#duplicatePackModal").hidden=false;
+        $("#duplicateYes").onclick=function(){$("#duplicatePackModal").hidden=true;item.force=true;resolve(true);};
+        $("#duplicateNo").onclick=function(){$("#duplicatePackModal").hidden=true;reject(new Error("تم تخطي الحزمة الموجودة سابقاً"));};
+      });
+    }
+    return true;
+  }).then(function(){
+    return nativeCall("downloadTelegramPack",{link:item.link,token:token,folderUri:folder.uri});
+  }).then(function(result){
+    item.status="مكتملة";
+    return nativeCall("savePackHistory",{folderUri:logs.uri,link:item.link,count:result.count||0}).then(function(){showToast("اكتملت الحزمة وحُفظت ملفات JSON");});
+  }).catch(function(err){item.status=err.message==="تم تخطي الحزمة الموجودة سابقاً"?"تم التخطي":"فشلت";if(item.status==="فشلت")showToast(err.message||"تعذر تنفيذ الحزمة");})
+  .finally(function(){packQueue.shift();queueRunning=false;renderPackQueue();if(packQueue.length)runPackQueue();else $("#telegramProgressLabel").textContent="لا توجد حزم قيد التنفيذ";});
+}
+$("#telegramStartBtn").addEventListener("click",function(){
+  var link=normalizePackLink($("#telegramLinkInput").value);
+  if(!link){showToast("أدخل رابط حزمة تيليجرام صحيحاً");return;}
+  if(packQueue.length>=(queueRunning?11:10)){showToast("قائمة الانتظار ممتلئة (10 حزم بالإضافة إلى الحالية)");return;}
+  if(packQueue.some(function(x){return x.link===link;})){showToast("هذه الحزمة موجودة في قائمة الانتظار");return;}
+  packQueue.push({link:link,status:"في الانتظار",running:false,force:false});
+  $("#telegramLinkInput").value="";renderPackQueue();runPackQueue();
+});
+$("#convertBtn").addEventListener("click", function(){
+  if(!NATIVE){ showToast("تحويل ملفات TGS متاح داخل تطبيق أندرويد"); return; }
+  var folder=null;
+  try{ folder=JSON.parse(lsGet("lottie-native-savefolder")||"null"); }catch(e){}
+  if(!folder || !folder.uri){ showToast("اختر مجلد الحفظ من الإعدادات أولاً"); return; }
+  showToast("اختر ملف TGS لتحويله إلى JSON");
+  nativeCall("pickAndConvertTgs",{folderUri:folder.uri}).then(function(result){
+    showToast("تم تحويل الملف وحفظه: "+(result.name||"JSON"));
+  }).catch(function(err){
+    if(err && err.message==="cancelled") return;
+    showToast((err && err.message)||"تعذر تحويل ملف TGS");
+  });
+});
 $("#pickSaveFolderBtn").addEventListener("click", function(){
   if(NATIVE){
     nativeCall("pickSaveFolder", {}).then(function(res){
@@ -2767,6 +3092,7 @@ confirmOverlay.addEventListener("click", function(e){
 $("#selDeleteBtn").addEventListener("click", function(){
   askDeleteConfirmation(selectedItems());
 });
+$("#selMoveBtn").addEventListener("click", function(){ moveItems(selectedItems()); });
 $("#selCopyBtn").addEventListener("click", function(){ copyItems(selectedItems()); });
 $("#selShareBtn").addEventListener("click", function(){ shareItems(selectedItems()); });
 $("#singleDeleteBtn").addEventListener("click", function(){
@@ -2873,6 +3199,23 @@ $("#editorSaveBtn").addEventListener("click", saveEditorOriginal);
 $("#editorCopyBtn").addEventListener("click", saveEditorCopy);
 $("#editorShareBtn").addEventListener("click", shareEdited);
 
+
+$("#settingsSortOpenBtn").addEventListener("click",function(){$("#settingsSortPopup").hidden=false;});
+$("#settingsSortCloseBtn").addEventListener("click",function(){$("#settingsSortPopup").hidden=true;});
+$("#settingsSortPopup").addEventListener("click",function(e){if(e.target===$("#settingsSortPopup"))$("#settingsSortPopup").hidden=true;});
+$("#setTokenBtn").addEventListener("click",function(){$("#tokenInput").value=lsGet("lottie-telegram-token")||"";$("#tokenModal").hidden=false;});
+$("#cancelTokenBtn").addEventListener("click",function(){$("#tokenModal").hidden=true;});
+$("#saveTokenBtn").addEventListener("click",function(){var t=$("#tokenInput").value.trim();if(!t){showToast("أدخل رمز التوكن أولاً");return;}lsSet("lottie-telegram-token",t);$("#tokenModal").hidden=true;updateTokenStatus();showToast("تم حفظ رمز التوكن");});
+function updateTokenStatus(){var ok=!!lsGet("lottie-telegram-token");$("#tokenStatus").textContent=ok?"تم حفظ رمز التوكن":"غير مضاف";$("#tokenCheck").hidden=!ok;}
+$("#pickDownloadFolderBtn").addEventListener("click",function(){if(!NATIVE){showToast("اختيار المجلد متاح داخل تطبيق أندرويد");return;}nativeCall("pickSaveFolder",{}).then(function(r){if(r&&r.uri){lsSet("lottie-native-downloadfolder",JSON.stringify({uri:r.uri,name:r.name}));$("#downloadFolderName").textContent=r.name||"مجلد التحميل";showToast("تم اختيار مجلد التحميل");}}).catch(function(){showToast("تعذر اختيار مجلد التحميل");});});
+function updateDownloadFolderLabel(){var f=null;try{f=JSON.parse(lsGet("lottie-native-downloadfolder")||"null");}catch(e){}$("#downloadFolderName").textContent=f&&f.name?f.name:"غير محدد";}
+$("#pickLogFolderBtn").addEventListener("click",function(){
+  if(!NATIVE){showToast("اختيار المجلد متاح داخل تطبيق أندرويد");return;}
+  nativeCall("pickSaveFolder",{}).then(function(r){if(r&&r.uri){lsSet("lottie-native-logfolder",JSON.stringify({uri:r.uri,name:r.name}));$("#logFolderName").textContent=r.name||"مجلد السجلات";showToast("تم اختيار مجلد السجلات");}}).catch(function(){showToast("تعذر اختيار مجلد السجلات");});
+});
+function updateLogFolderLabel(){var f=null;try{f=JSON.parse(lsGet("lottie-native-logfolder")||"null");}catch(e){}$("#logFolderName").textContent=f&&f.name?f.name:"غير محدد";}
+updateTokenStatus(); updateDownloadFolderLabel(); updateLogFolderLabel();
+
 /* مكشوفة للاختبار فقط */
 window.__loadFiles = loadFiles;
 window.__getItems = function(){ return items; };
@@ -2896,5 +3239,10 @@ applyGridDims();
 window.addEventListener("resize", function(){ applyGridDims(false); });
 })();
 </script>
+<button type="button" class="icon-btn" id="globalSettingsBtn" aria-label="الإعدادات" title="الإعدادات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
+<script>document.getElementById("globalSettingsBtn").addEventListener("click",function(){
+  if(document.getElementById("startView").hidden) return;
+  document.getElementById("homeSettingsBtn").click();
+});</script>
 </body>
 </html>

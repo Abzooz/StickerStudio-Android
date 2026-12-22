@@ -2,6 +2,13 @@ package com.abzooz.stickerstudio
 
 import android.content.ClipData
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.media.MediaMetadataRetriever
+import android.util.Base64
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.JavascriptInterface
@@ -16,17 +23,57 @@ import androidx.documentfile.provider.DocumentFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.zip.GZIPInputStream
 import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private val io = Executors.newSingleThreadExecutor()
+    private var pendingOpenUri: Uri? = null
+    private var lastOpenedUri: String? = null
     private data class Pending(val method: String, val id: Int, val args: JSONObject)
     private var pending: Pending? = null
     private var imageFileCallback: android.webkit.ValueCallback<Array<Uri>>? = null
     private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         imageFileCallback?.onReceiveValue(uri?.let { arrayOf(it) })
         imageFileCallback = null
+    }
+
+    private val tgsPicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val request = pending
+        pending = null
+        if (request == null) return@registerForActivityResult
+        if (uri == null) {
+            fail(request.id, "cancelled")
+            return@registerForActivityResult
+        }
+        io.execute {
+            try {
+                val folderUri = request.args.optString("folderUri")
+                if (folderUri.isBlank()) throw IllegalArgumentException("اختر مجلد الحفظ من الإعدادات أولاً")
+                val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
+                    ?: throw IllegalStateException("مجلد الحفظ غير متاح")
+                val name = queryName(uri) ?: "sticker.tgs"
+                if (!name.endsWith(".tgs", true)) throw IllegalArgumentException("اختر ملف TGS فقط")
+                val compressed = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("تعذرت قراءة ملف TGS")
+                if (compressed.size > 20 * 1024 * 1024) throw IllegalArgumentException("حجم ملف TGS أكبر من الحد المسموح")
+                val jsonText = GZIPInputStream(ByteArrayInputStream(compressed)).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                if (jsonText.length > 30 * 1024 * 1024) throw IllegalArgumentException("حجم JSON الناتج أكبر من الحد المسموح")
+                val animation = JSONObject(jsonText)
+                if (!animation.has("layers") || !animation.has("fr") || !animation.has("ip") || !animation.has("op")) {
+                    throw IllegalArgumentException("ملف TGS لا يحتوي بنية Lottie صالحة")
+                }
+                val outputName = name.substringBeforeLast('.', name) + ".json"
+                val saved = writeUnique(root, outputName, jsonText)
+                success(request.id, JSONObject().put("name", saved.name ?: outputName))
+            } catch (e: Exception) {
+                fail(request.id, e.message ?: "تعذر تحويل ملف TGS")
+            }
+        }
     }
 
     private val treePicker = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -74,6 +121,29 @@ class MainActivity : ComponentActivity() {
                         }
                         success(request.id, JSONObject().put("count", count))
                     }
+                    "moveToFolder" -> {
+                        val sourceTree = request.args.optString("sourceTreeUri")
+                        if (sourceTree.isNotBlank() && sourceTree == uri.toString()) {
+                            throw IllegalArgumentException("اختر مجلداً مختلفاً عن المجلد الأصلي")
+                        }
+                        val uris = request.args.optJSONArray("uris") ?: JSONArray()
+                        val root = DocumentFile.fromTreeUri(this, uri)
+                            ?: throw IllegalStateException("تعذر فتح مجلد الوجهة")
+                        var count = 0
+                        val movedUris = JSONArray()
+                        for (i in 0 until uris.length()) {
+                            val sourceUri = Uri.parse(uris.optString(i))
+                            val name = queryName(sourceUri) ?: "sticker_${i + 1}.json"
+                            if (copyInto(sourceUri, root, name)) {
+                                val source = DocumentFile.fromSingleUri(this, sourceUri)
+                                if (source?.delete() == true) {
+                                    count++
+                                    movedUris.put(sourceUri.toString())
+                                }
+                            }
+                        }
+                        success(request.id, JSONObject().put("count", count).put("uris", movedUris))
+                    }
                     "writeToFolderPicker" -> {
                         val root = DocumentFile.fromTreeUri(this, uri)
                             ?: throw IllegalStateException("تعذر فتح مجلد الحفظ")
@@ -93,6 +163,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
+            isLongClickable = false
+            setOnLongClickListener { true }
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
             settings.allowFileAccess = true
@@ -111,10 +183,16 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
             }
-            webViewClient = WebViewClient()
+            webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    deliverIncomingJson()
+                }
+            }
             addJavascriptInterface(NativeBridge(), "AndroidApp")
         }
         setContentView(web)
+        pendingOpenUri = extractIncomingJsonUri(intent)
         if (savedInstanceState == null) {
             web.loadUrl("file:///android_asset/index.html")
         } else {
@@ -122,6 +200,73 @@ class MainActivity : ComponentActivity() {
         }
         onBackPressedDispatcher.addCallback(this) {
             if (::web.isInitialized && web.canGoBack()) web.goBack() else finish()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val incoming = extractIncomingJsonUri(intent)
+        if (incoming != null) {
+            pendingOpenUri = incoming
+            lastOpenedUri = null
+            if (::web.isInitialized) deliverIncomingJson()
+        }
+    }
+
+    private fun extractIncomingJsonUri(source: Intent?): Uri? {
+        if (source == null) return null
+        val candidates = ArrayList<Uri>()
+        source.data?.let { candidates.add(it) }
+        source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { candidates.add(it) }
+        source.clipData?.let { clip ->
+            for (index in 0 until clip.itemCount) {
+                clip.getItemAt(index).uri?.let { candidates.add(it) }
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            source.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.forEach { candidates.add(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            (source.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM))?.forEach { candidates.add(it) }
+        }
+        return candidates.firstOrNull()
+    }
+
+    private fun deliverIncomingJson() {
+        val uri = pendingOpenUri ?: return
+        if (!::web.isInitialized || lastOpenedUri == uri.toString()) return
+        pendingOpenUri = null
+        lastOpenedUri = uri.toString()
+        io.execute {
+            try {
+                val name = queryName(uri) ?: "animation.json"
+                if (!name.endsWith(".json", ignoreCase = true)) {
+                    throw IllegalArgumentException("الملف المحدد ليس ملف JSON")
+                }
+                val content = contentResolver.openInputStream(uri)?.use { input ->
+                    val bytes = input.readBytes()
+                    if (bytes.size > 30 * 1024 * 1024) throw IllegalArgumentException("حجم ملف JSON أكبر من الحد المسموح")
+                    String(bytes, Charsets.UTF_8)
+                } ?: throw IllegalStateException("تعذر قراءة ملف JSON")
+                val parsed = JSONObject(content)
+                if (!parsed.has("layers") || !parsed.has("fr") || !parsed.has("ip") || !parsed.has("op")) {
+                    throw IllegalArgumentException("الملف لا يحتوي بنية Lottie JSON صالحة")
+                }
+                val quotedContent = JSONObject.quote(content)
+                val quotedName = JSONObject.quote(name)
+                runOnUiThread {
+                    web.evaluateJavascript(
+                        "(function(){var n=$quotedName,t=$quotedContent;var f=new File([t],n,{type:'application/json'});if(typeof loadFiles==='function'&&typeof openEditor==='function'){loadFiles([{file:f,name:n,relPath:n,parent:null}],n,null,false);openEditor(0,true);}else{window.__incomingJson={name:n,content:t};}})();",
+                        null
+                    )
+                }
+            } catch (e: Exception) {
+                lastOpenedUri = null
+                runOnUiThread {
+                    android.widget.Toast.makeText(this, e.message ?: "تعذر فتح ملف JSON", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 
@@ -144,7 +289,20 @@ class MainActivity : ComponentActivity() {
         fun call(method: String, callbackId: Int, argsText: String) {
             val args = try { JSONObject(argsText) } catch (_: Exception) { JSONObject() }
             when (method) {
-                "pickFolder", "pickSaveFolder", "copyToFolder", "writeToFolderPicker" -> {
+                "pickAndConvertTgs" -> {
+                    runOnUiThread {
+                        if (pending != null) fail(callbackId, "هناك عملية اختيار ملف قيد التنفيذ")
+                        else {
+                            pending = Pending(method, callbackId, args)
+                            try { tgsPicker.launch(arrayOf("application/octet-stream", "application/gzip", "application/x-gzip", "*/*")) }
+                            catch (e: Exception) {
+                                pending = null
+                                fail(callbackId, e.message ?: "تعذر فتح منتقي ملفات TGS")
+                            }
+                        }
+                    }
+                }
+                "pickFolder", "pickSaveFolder", "copyToFolder", "moveToFolder", "writeToFolderPicker" -> {
                     runOnUiThread {
                         if (pending != null) {
                             fail(callbackId, "هناك عملية اختيار مجلد قيد التنفيذ")
@@ -161,6 +319,34 @@ class MainActivity : ComponentActivity() {
                 else -> io.execute {
                     try {
                         when (method) {
+                            "listDirectory" -> {
+                                val treeUri = Uri.parse(args.getString("treeUri"))
+                                val root = DocumentFile.fromTreeUri(this@MainActivity, treeUri)
+                                    ?: throw IllegalStateException("المجلد غير متاح")
+                                val path = args.optString("path", "")
+                                var directory = root
+                                if (path.isNotBlank()) {
+                                    path.split("/").filter { it.isNotBlank() }.forEach { part ->
+                                        directory = directory.findFile(part)?.takeIf { it.isDirectory }
+                                            ?: throw IllegalStateException("المجلد غير موجود أو لم يعد متاحاً")
+                                    }
+                                }
+                                val entries = JSONArray()
+                                directory.listFiles().sortedWith(compareBy<DocumentFile>({ !it.isDirectory }, { (it.name ?: "").lowercase() })).forEach { child ->
+                                    val name = child.name ?: return@forEach
+                                    if (child.isDirectory || name.endsWith(".json", true)) {
+                                        entries.put(JSONObject()
+                                            .put("name", name)
+                                            .put("uri", child.uri.toString())
+                                            .put("directory", child.isDirectory)
+                                            .put("size", child.length()))
+                                    }
+                                }
+                                success(callbackId, JSONObject()
+                                    .put("name", directory.name ?: "المجلد")
+                                    .put("path", path)
+                                    .put("entries", entries))
+                            }
                             "listTree" -> {
                                 val uri = Uri.parse(args.getString("uri"))
                                 val root = DocumentFile.fromTreeUri(this@MainActivity, uri)
@@ -201,6 +387,9 @@ class MainActivity : ComponentActivity() {
                             }
                             "shareFiles" -> shareFiles(callbackId, args.optJSONArray("uris") ?: JSONArray())
                             "shareTextFile" -> shareTextFile(callbackId, args.optString("name", "edited.json"), args.optString("content", ""))
+                            "downloadTelegramPack" -> downloadTelegramPack(callbackId, args.optString("link"), args.optString("token"), args.optString("folderUri"))
+                            "checkPackHistory" -> checkPackHistory(callbackId, args.optString("folderUri"), args.optString("link"))
+                            "savePackHistory" -> savePackHistory(callbackId, args.optString("folderUri"), args.optString("link"), args.optInt("count"))
                             else -> fail(callbackId, "عملية غير مدعومة: " + method)
                         }
                     } catch (e: Exception) {
@@ -209,6 +398,280 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+
+
+    private fun historyFile(folderUri: String): DocumentFile {
+        val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
+            ?: throw IllegalStateException("مجلد السجلات غير متاح")
+        return root.findFile("download-history.json")
+            ?: root.createFile("application/json", "download-history.json")
+            ?: throw IllegalStateException("تعذر إنشاء ملف سجل التحميلات")
+    }
+
+    private fun readHistory(folderUri: String): JSONArray {
+        val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
+            ?: throw IllegalStateException("مجلد السجلات غير متاح")
+        val file = root.findFile("download-history.json") ?: return JSONArray()
+        val raw = contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "[]"
+        return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+    }
+
+    private fun parseTelegramPackLink(link: String): Pair<String, String> {
+        val raw = link.trim()
+        if (raw.isBlank()) throw IllegalArgumentException("رابط حزمة تيليجرام غير صحيح")
+        val candidate = if (raw.contains("://")) raw else "https://$raw"
+        val uri = Uri.parse(candidate)
+        val scheme = uri.scheme?.lowercase()
+        val host = uri.host?.lowercase()?.removePrefix("www.")
+        if (scheme !in listOf("http", "https") || host !in listOf("t.me", "telegram.me")) {
+            throw IllegalArgumentException("رابط حزمة تيليجرام غير صحيح")
+        }
+        val parts = uri.pathSegments.filter { it.isNotBlank() }
+        if (parts.size != 2) throw IllegalArgumentException("رابط حزمة تيليجرام غير صحيح")
+        val kind = parts[0].lowercase()
+        val packName = parts[1]
+        if (kind !in listOf("addstickers", "addemoji") || !packName.matches(Regex("[A-Za-z0-9_]{1,64}"))) {
+            throw IllegalArgumentException("رابط حزمة تيليجرام غير صحيح")
+        }
+        return kind to packName
+    }
+
+    private fun normalizedPackLink(link: String): String {
+        return try {
+            val (kind, packName) = parseTelegramPackLink(link)
+            "https://t.me/$kind/$packName"
+        } catch (_: Exception) {
+            link.trim().lowercase().trimEnd('/')
+        }
+    }
+
+    private fun checkPackHistory(id: Int, folderUri: String, link: String) {
+        try {
+            if (folderUri.isBlank()) throw IllegalArgumentException("اختر مجلد حفظ السجلات من الإعدادات")
+            val key = normalizedPackLink(link)
+            val history = readHistory(folderUri)
+            var exists = false
+            for (i in 0 until history.length()) {
+                if (normalizedPackLink(history.optJSONObject(i)?.optString("link") ?: "") == key) {
+                    exists = true
+                    break
+                }
+            }
+            success(id, JSONObject().put("exists", exists))
+        } catch (e: Exception) {
+            fail(id, e.message ?: "تعذر قراءة سجل التحميلات")
+        }
+    }
+
+    private fun savePackHistory(id: Int, folderUri: String, link: String, count: Int) {
+        try {
+            if (folderUri.isBlank()) throw IllegalArgumentException("مجلد السجلات غير محدد")
+            val history = readHistory(folderUri)
+            val key = normalizedPackLink(link)
+            val record = JSONObject()
+                .put("link", key)
+                .put("packName", key.substringAfterLast('/'))
+                .put("count", count)
+                .put("downloadedAt", System.currentTimeMillis())
+            var replaced = false
+            for (i in 0 until history.length()) {
+                if (normalizedPackLink(history.optJSONObject(i)?.optString("link") ?: "") == key) {
+                    history.put(i, record)
+                    replaced = true
+                    break
+                }
+            }
+            if (!replaced) history.put(record)
+            val file = historyFile(folderUri)
+            contentResolver.openOutputStream(file.uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(history.toString(2)) }
+                ?: throw IllegalStateException("تعذر حفظ سجل الحزمة")
+            success(id, JSONObject().put("ok", true).put("records", history.length()))
+        } catch (e: Exception) {
+            fail(id, e.message ?: "تعذر حفظ سجل التحميلات")
+        }
+    }
+
+    private fun makeImageLottieJson(bitmap: Bitmap, name: String): String {
+        val size = 512
+        val normalized = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val scale = minOf(size.toFloat() / bitmap.width, size.toFloat() / bitmap.height)
+        val w = bitmap.width * scale
+        val h = bitmap.height * scale
+        Canvas(normalized).drawBitmap(bitmap, null, RectF((size-w)/2f, (size-h)/2f, (size+w)/2f, (size+h)/2f), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        val png = java.io.ByteArrayOutputStream().use { out -> normalized.compress(Bitmap.CompressFormat.PNG, 100, out); out.toByteArray() }
+        normalized.recycle()
+        val asset = JSONObject().put("id","img_0").put("w",size).put("h",size).put("u","").put("p","data:image/png;base64,"+Base64.encodeToString(png,Base64.NO_WRAP)).put("e",1)
+        val transform = JSONObject()
+            .put("o",JSONObject().put("a",0).put("k",100)).put("r",JSONObject().put("a",0).put("k",0))
+            .put("p",JSONObject().put("a",0).put("k",JSONArray().put(256).put(256).put(0)))
+            .put("a",JSONObject().put("a",0).put("k",JSONArray().put(256).put(256).put(0)))
+            .put("s",JSONObject().put("a",0).put("k",JSONArray().put(100).put(100).put(100)))
+        val layer = JSONObject().put("ddd",0).put("ind",1).put("ty",2).put("nm",name).put("refId","img_0").put("sr",1).put("ks",transform).put("ao",0).put("ip",0).put("op",1).put("st",0).put("bm",0)
+        return JSONObject().put("v","5.7.4").put("fr",30).put("ip",0).put("op",1).put("w",size).put("h",size).put("nm",name).put("ddd",0).put("assets",JSONArray().put(asset)).put("layers",JSONArray().put(layer)).toString()
+    }
+
+    private fun makeVideoLottieJson(bytes: ByteArray, name: String): String {
+        val temp = File.createTempFile("sticker-video-", ".webm", cacheDir)
+        var retriever: MediaMetadataRetriever? = null
+        try {
+            temp.writeBytes(bytes)
+            retriever = MediaMetadataRetriever()
+            retriever.setDataSource(temp.absolutePath)
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                ?: throw IllegalStateException("تعذر قراءة مدة ملصق WEBM")
+            if (duration <= 0) throw IllegalStateException("مدة ملصق WEBM غير صالحة")
+            val count = ((duration * 15L + 999L) / 1000L).toInt().coerceIn(1,90)
+            val rate = count * 1000f / duration.toFloat()
+            val assets = JSONArray()
+            val layers = JSONArray()
+            for (i in 0 until count) {
+                val timeUs = (i.toLong() * duration * 1000L / count) + 1L
+                val frame = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                    ?: throw IllegalStateException("تعذر استخراج إطار من ملصق WEBM")
+                val size = 512
+                val normalized = Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888)
+                val scale = minOf(size.toFloat()/frame.width,size.toFloat()/frame.height)
+                val w=frame.width*scale; val h=frame.height*scale
+                Canvas(normalized).drawBitmap(frame,null,RectF((size-w)/2f,(size-h)/2f,(size+w)/2f,(size+h)/2f),Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                frame.recycle()
+                val png=java.io.ByteArrayOutputStream().use { out -> normalized.compress(Bitmap.CompressFormat.PNG,100,out); out.toByteArray() }
+                normalized.recycle()
+                val assetId="img_"+i
+                assets.put(JSONObject().put("id",assetId).put("w",size).put("h",size).put("u","").put("p","data:image/png;base64,"+Base64.encodeToString(png,Base64.NO_WRAP)).put("e",1))
+                val transform=JSONObject()
+                    .put("o",JSONObject().put("a",0).put("k",100)).put("r",JSONObject().put("a",0).put("k",0))
+                    .put("p",JSONObject().put("a",0).put("k",JSONArray().put(256).put(256).put(0)))
+                    .put("a",JSONObject().put("a",0).put("k",JSONArray().put(256).put(256).put(0)))
+                    .put("s",JSONObject().put("a",0).put("k",JSONArray().put(100).put(100).put(100)))
+                layers.put(JSONObject().put("ddd",0).put("ind",i+1).put("ty",2).put("nm",name+" frame "+(i+1)).put("refId",assetId).put("sr",1).put("ks",transform).put("ao",0).put("ip",i).put("op",i+1).put("st",0).put("bm",0))
+            }
+            return JSONObject().put("v","5.7.4").put("fr",rate).put("ip",0).put("op",count).put("w",512).put("h",512).put("nm",name).put("ddd",0).put("assets",assets).put("layers",layers).toString()
+        } finally {
+            try { retriever?.release() } catch (_: Exception) {}
+            temp.delete()
+        }
+    }
+
+    private fun downloadTelegramPack(id: Int, link: String, token: String, folderUri: String) {
+        try {
+            if (token.isBlank()) throw IllegalArgumentException("أضف رمز التوكن أولاً من الإعدادات")
+            if (folderUri.isBlank()) throw IllegalArgumentException("اختر مجلد حفظ الملصقات المحمّلة من الإعدادات")
+            val (_, packName) = parseTelegramPackLink(link)
+            val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
+                ?: throw IllegalStateException("مجلد التحميل غير متاح")
+            val safePackName = packName.replace(Regex("[^A-Za-z0-9_-]"), "_")
+            val packFolder = root.findFile(safePackName) ?: root.createDirectory(safePackName)
+                ?: throw IllegalStateException("تعذر إنشاء مجلد الحزمة")
+            fun requestJson(urlText: String): JSONObject {
+                val c = URL(urlText).openConnection() as HttpURLConnection
+                try {
+                    c.connectTimeout = 15000; c.readTimeout = 30000
+                    c.requestMethod = "GET"; c.setRequestProperty("User-Agent", "StickerStudio-Android")
+                    val code = c.responseCode
+                    val stream = if (code in 200..299) c.inputStream else c.errorStream
+                    val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                    if (code !in 200..299) throw IllegalStateException("تعذر الاتصال بتيليجرام (HTTP $code)")
+                    val json = JSONObject(body)
+                    if (!json.optBoolean("ok")) throw IllegalStateException(json.optString("description", "رفض تيليجرام الطلب"))
+                    return json
+                } finally { c.disconnect() }
+            }
+            val encodedToken = java.net.URLEncoder.encode(token, "UTF-8")
+            val encodedPack = java.net.URLEncoder.encode(packName, "UTF-8")
+            progress(id, 1, "جاري جلب بيانات الحزمة...")
+            val pack = requestJson("https://api.telegram.org/bot$encodedToken/getStickerSet?name=$encodedPack").getJSONObject("result")
+            val stickers = pack.optJSONArray("stickers") ?: JSONArray()
+            if (stickers.length() == 0) throw IllegalStateException("حزمة الملصقات فارغة")
+            data class Downloaded(val index: Int, val uniqueId: String, val path: String, val temp: File)
+            val downloaded = ArrayList<Downloaded>(stickers.length())
+            // المرحلة الأولى: تنزيل الحزمة كاملة، بثلاث مهام متوازية كحد أقصى.
+            val downloadExecutor = Executors.newFixedThreadPool(3)
+            try {
+                val downloadCompleted = java.util.concurrent.atomic.AtomicInteger(0)
+                val downloadFutures = (0 until stickers.length()).map { i ->
+                    downloadExecutor.submit<Downloaded> {
+                        val sticker = stickers.getJSONObject(i)
+                        val uniqueId = sticker.optString("file_unique_id", "sticker_${i + 1}")
+                        val info = requestJson("https://api.telegram.org/bot$encodedToken/getFile?file_id=" +
+                            java.net.URLEncoder.encode(sticker.getString("file_id"), "UTF-8")).getJSONObject("result")
+                        val path = info.getString("file_path")
+                        val temp = File.createTempFile("sticker-${i}-", ".bin", cacheDir)
+                        try {
+                            val c = URL("https://api.telegram.org/file/bot$encodedToken/$path").openConnection() as HttpURLConnection
+                            try {
+                                c.connectTimeout = 15000; c.readTimeout = 60000
+                                if (c.responseCode !in 200..299) throw IllegalStateException("فشل تنزيل الملصق ${i + 1}")
+                                c.inputStream.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
+                            } finally { c.disconnect() }
+                            val done = downloadCompleted.incrementAndGet()
+                            progress(id, (done * 45 / stickers.length()).coerceAtLeast(1),
+                                "سجل التحميل: الملصق ${i + 1}/${stickers.length()} — $uniqueId — اكتمل (نجح $done، فشل 0)")
+                            Downloaded(i, uniqueId, path, temp)
+                        } catch (e: Exception) {
+                            temp.delete()
+                            throw e
+                        }
+                    }
+                }
+                // نجمع النتائج بعد انتهاء المهام؛ لا يبدأ التحويل قبل اكتمال تنزيل الجميع.
+                downloadFutures.forEach { future -> downloaded.add(future.get()) }
+            } catch (e: Exception) {
+                downloaded.forEach { it.temp.delete() }
+                throw e
+            } finally {
+                downloadExecutor.shutdownNow()
+            }
+            progress(id, 48, "اكتمل تنزيل الحزمة؛ بدء التحويل...")
+            val executor = Executors.newFixedThreadPool(3)
+            try {
+                val futures = downloaded.map { item ->
+                    executor.submit<Boolean> {
+                        val bytes = item.temp.readBytes()
+                        val jsonText = when {
+                            item.path.endsWith(".tgs", true) ->
+                                GZIPInputStream(ByteArrayInputStream(bytes)).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                            item.path.endsWith(".webp", true) -> {
+                                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                    ?: throw IllegalStateException("تعذر فك صورة WEBP للملصق ${item.index + 1}")
+                                try { makeImageLottieJson(bitmap, item.uniqueId) } finally { bitmap.recycle() }
+                            }
+                            item.path.endsWith(".webm", true) -> makeVideoLottieJson(bytes, item.uniqueId)
+                            else -> throw IllegalStateException("صيغة الملصق غير مدعومة: ${item.path.substringAfterLast('.', "unknown")}")
+                        }
+                        val animation = JSONObject(jsonText)
+                        if (!animation.has("layers") || !animation.has("fr") || !animation.has("ip") || !animation.has("op"))
+                            throw IllegalStateException("الملصق ${item.index + 1} لم ينتج Lottie JSON صالحاً")
+                        val outputName = item.uniqueId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"
+                        synchronized(packFolder) { writeUnique(packFolder, outputName, jsonText) }
+                        true
+                    }
+                }
+                var completed = 0
+                var failed = 0
+                futures.forEachIndexed { index, future ->
+                    val item = downloaded[index]
+                    val outcome = try { future.get(); completed++; "اكتمل" } catch (_: Exception) { failed++; "فشل" }
+                    progress(id, 50 + ((index + 1) * 49 / futures.size),
+                        "سجل التحويل: الملصق ${item.index + 1}/${futures.size} — ${item.uniqueId} — $outcome (نجح $completed، فشل $failed)")
+                }
+                if (completed == 0) throw IllegalStateException("فشل تحويل جميع ملصقات الحزمة")
+                progress(id, 100, "اكتمل التحويل والحفظ داخل مجلد $safePackName")
+                success(id, JSONObject().put("count", completed).put("failed", failed)
+                    .put("total", stickers.length()).put("packName", packName))
+            } finally {
+                executor.shutdownNow()
+                downloaded.forEach { try { it.temp.delete() } catch (_: Exception) {} }
+            }
+        } catch (e: Exception) {
+            fail(id, e.message ?: "تعذر تنزيل حزمة تيليجرام")
+        }
+    }
+
+    private fun progress(id: Int, percent: Int, message: String) {
+        val safe = JSONObject.quote(message)
+        runOnUiThread { web.evaluateJavascript("window.__nativeProgress(" + id + "," + percent + "," + safe + ");", null) }
     }
 
     private fun listJson(root: DocumentFile): JSONArray {
@@ -234,7 +697,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun queryName(uri: Uri): String? {
-        return DocumentFile.fromSingleUri(this, uri)?.name
+        DocumentFile.fromSingleUri(this, uri)?.name?.takeIf { it.isNotBlank() }?.let { return it }
+        return try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                if (index >= 0 && cursor.moveToFirst()) cursor.getString(index)?.takeIf { it.isNotBlank() } else null
+            } ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        } catch (_: Exception) {
+            uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        }
     }
 
     private fun copyInto(sourceUri: Uri, destination: DocumentFile, requestedName: String): Boolean {
