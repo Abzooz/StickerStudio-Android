@@ -148,8 +148,8 @@
   .media{
     position:relative; overflow:hidden;
     height:var(--mediaH,110px); min-height:46px;
-    background:conic-gradient(#123149 25%, #0B2030 0 50%, #123149 0 75%, #0B2030 0);
-    background-size:18px 18px;
+    /* خلفية ثابتة متوافقة مع Android WebView؛ تجنب conic-gradient الذي يظهر كخطوط متكررة على بعض الأجهزة. */
+    background:#0B2030;
   }
   .anim-host{position:absolute; inset:0}
   .anim-host svg{width:100%; height:100%; display:block}
@@ -189,8 +189,7 @@
   .stage{
     flex:1; min-height:240px; position:relative; border-radius:var(--radius); overflow:hidden;
     border:1px solid var(--line);
-    background:conic-gradient(#123149 25%, #0B2030 0 50%, #123149 0 75%, #0B2030 0);
-    background-size:24px 24px;
+    background:#0B2030;
     touch-action:pan-y pinch-zoom;
   }
   .stage-host{position:absolute; inset:0; will-change:transform}
@@ -288,7 +287,8 @@
   .search-input:focus,.setting-num:focus,.txt-input:focus{background:#123149}
   .select-bar{background:var(--accent-soft);border-color:var(--accent)}
   .media,.stage,.cp-alpha{background-color:var(--surface-deep)}
-  .media,.stage{background-image:conic-gradient(#123149 25%,#0B2030 0 50%,#123149 0 75%,#0B2030 0)}
+  /* منع نمط المربعات من التحول إلى خطوط أفقية في WebView على بعض إصدارات أندرويد. */
+  .media,.stage{background-image:none;background-color:#0B2030}
   .card.selected,.row-item.sel{border-color:var(--accent)}
   .row-item{background:var(--surface);border-color:var(--line)}
   .editor-tabs{background:var(--surface);border-color:var(--line)}
