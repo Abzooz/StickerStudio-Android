@@ -294,6 +294,34 @@ class MainActivity : ComponentActivity() {
                 else -> io.execute {
                     try {
                         when (method) {
+                            "listDirectory" -> {
+                                val treeUri = Uri.parse(args.getString("treeUri"))
+                                val root = DocumentFile.fromTreeUri(this@MainActivity, treeUri)
+                                    ?: throw IllegalStateException("المجلد غير متاح")
+                                val path = args.optString("path", "")
+                                var directory = root
+                                if (path.isNotBlank()) {
+                                    path.split("/").filter { it.isNotBlank() }.forEach { part ->
+                                        directory = directory.findFile(part)?.takeIf { it.isDirectory }
+                                            ?: throw IllegalStateException("المجلد غير موجود أو لم يعد متاحاً")
+                                    }
+                                }
+                                val entries = JSONArray()
+                                directory.listFiles().sortedWith(compareBy<DocumentFile>({ !it.isDirectory }, { (it.name ?: "").lowercase() })).forEach { child ->
+                                    val name = child.name ?: return@forEach
+                                    if (child.isDirectory || name.endsWith(".json", true)) {
+                                        entries.put(JSONObject()
+                                            .put("name", name)
+                                            .put("uri", child.uri.toString())
+                                            .put("directory", child.isDirectory)
+                                            .put("size", child.length()))
+                                    }
+                                }
+                                success(callbackId, JSONObject()
+                                    .put("name", directory.name ?: "المجلد")
+                                    .put("path", path)
+                                    .put("entries", entries))
+                            }
                             "listTree" -> {
                                 val uri = Uri.parse(args.getString("uri"))
                                 val root = DocumentFile.fromTreeUri(this@MainActivity, uri)
