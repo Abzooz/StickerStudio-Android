@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
             addJavascriptInterface(NativeBridge(), "AndroidApp")
         }
         setContentView(web)
-        pendingOpenUri = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data
+        pendingOpenUri = extractIncomingJsonUri(intent)
         if (savedInstanceState == null) {
             web.loadUrl("file:///android_asset/index.html")
         } else {
@@ -181,11 +181,31 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.action == Intent.ACTION_VIEW) {
-            pendingOpenUri = intent.data
+        val incoming = extractIncomingJsonUri(intent)
+        if (incoming != null) {
+            pendingOpenUri = incoming
             lastOpenedUri = null
             if (::web.isInitialized) deliverIncomingJson()
         }
+    }
+
+    private fun extractIncomingJsonUri(source: Intent?): Uri? {
+        if (source == null) return null
+        val candidates = ArrayList<Uri>()
+        source.data?.let { candidates.add(it) }
+        source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { candidates.add(it) }
+        source.clipData?.let { clip ->
+            for (index in 0 until clip.itemCount) {
+                clip.getItemAt(index).uri?.let { candidates.add(it) }
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            source.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)?.forEach { candidates.add(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            (source.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM))?.forEach { candidates.add(it) }
+        }
+        return candidates.firstOrNull()
     }
 
     private fun deliverIncomingJson() {
@@ -199,9 +219,15 @@ class MainActivity : ComponentActivity() {
                 if (!name.endsWith(".json", ignoreCase = true)) {
                     throw IllegalArgumentException("الملف المحدد ليس ملف JSON")
                 }
-                val content = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    ?: throw IllegalStateException("تعذر قراءة ملف JSON")
-                JSONObject(content)
+                val content = contentResolver.openInputStream(uri)?.use { input ->
+                    val bytes = input.readBytes()
+                    if (bytes.size > 30 * 1024 * 1024) throw IllegalArgumentException("حجم ملف JSON أكبر من الحد المسموح")
+                    String(bytes, Charsets.UTF_8)
+                } ?: throw IllegalStateException("تعذر قراءة ملف JSON")
+                val parsed = JSONObject(content)
+                if (!parsed.has("layers") || !parsed.has("fr") || !parsed.has("ip") || !parsed.has("op")) {
+                    throw IllegalArgumentException("الملف لا يحتوي بنية Lottie JSON صالحة")
+                }
                 val quotedContent = JSONObject.quote(content)
                 val quotedName = JSONObject.quote(name)
                 runOnUiThread {
