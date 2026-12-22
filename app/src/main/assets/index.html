@@ -362,6 +362,20 @@
   </section>
 </main>
 
+<!-- ===== متصفح الملفات الداخلي ===== -->
+<main id="nativeBrowserView" class="folder-view" hidden>
+  <div class="bar">
+    <button type="button" class="icon-btn" id="nativeBrowserBack" aria-label="رجوع">←</button>
+    <div class="info-text"><div class="info-name" id="nativeBrowserTitle">متصفح الملفات</div><div class="info-count" id="nativeBrowserPath">اختر مجلداً</div></div>
+  </div>
+  <div style="display:flex;gap:8px;padding:12px 14px">
+    <button type="button" class="big-btn" id="nativeBrowserUp" style="flex:1">المجلد السابق</button>
+    <button type="button" class="big-btn" id="nativeBrowserChoose" style="flex:1">اختيار مجلد آخر</button>
+  </div>
+  <div id="nativeBrowserList" style="padding:4px 12px 24px"></div>
+  <p id="nativeBrowserEmpty" class="fav-empty" hidden>هذا المجلد فارغ أو لا يحتوي مجلدات أو ملفات JSON.</p>
+</main>
+
 <!-- ===== تحميل ملصقات تيليجرام ===== -->
 <main id="telegramView" class="folder-view" hidden>
   <div class="bar"><button type="button" class="icon-btn" id="telegramBackBtn" aria-label="رجوع">←</button><div class="info-text"><div class="info-name">تحميل ملصقات تيليجرام</div></div></div>
@@ -1467,14 +1481,14 @@ function showGalleryHome(){
   startGroup.hidden = false;
 }
 function showFolderView(){
-  startView.hidden = true; singleView.hidden = true; settingsView.hidden = true; editorView.hidden = true; telegramView.hidden = true; folderView.hidden = false;
+  startView.hidden = true; singleView.hidden = true; settingsView.hidden = true; editorView.hidden = true; telegramView.hidden = true; var browserView = document.getElementById("nativeBrowserView"); if(browserView) browserView.hidden = true; folderView.hidden = false;
   var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "none";
 }
 function openSettings(push, ret){
   settingsReturn = ret === "start" ? "start" : "folder";
   closeMenus();
   /* الإعدادات شاشة مستقلة؛ أخفِ شاشة التحميل والمحرر حتى لا يبقى حقل الرابط خلفها. */
-  startView.hidden = true; singleView.hidden = true; folderView.hidden = true; editorView.hidden = true; telegramView.hidden = true; settingsView.hidden = false;
+  startView.hidden = true; singleView.hidden = true; folderView.hidden = true; editorView.hidden = true; telegramView.hidden = true; var browserView = document.getElementById("nativeBrowserView"); if(browserView) browserView.hidden = true; settingsView.hidden = false;
   var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "none";
   if(colsInput) colsInput.value = String(gridCols);
   if(rowsInput) rowsInput.value = String(gridRows);
@@ -1531,14 +1545,62 @@ function loadFiles(entries, folderName, rootHandle, pushHistory, rootUri){
   window.scrollTo(0, 0);
   schedule();
 }
+var nativeBrowserRoot = null, nativeBrowserPath = [];
+function showNativeBrowser(){
+  startView.hidden = true; folderView.hidden = true; singleView.hidden = true; settingsView.hidden = true; telegramView.hidden = true; editorView.hidden = true;
+  document.getElementById("nativeBrowserView").hidden = false;
+  window.scrollTo(0,0);
+}
+function renderNativeBrowser(){
+  var path = nativeBrowserPath.join("/");
+  $("#nativeBrowserPath").textContent = path || (nativeBrowserRoot && nativeBrowserRoot.name) || "المجلد الرئيسي";
+  $("#nativeBrowserTitle").textContent = nativeBrowserPath.length ? nativeBrowserPath[nativeBrowserPath.length-1] : (nativeBrowserRoot && nativeBrowserRoot.name) || "متصفح الملفات";
+  $("#nativeBrowserList").innerHTML = '<div style="padding:18px;text-align:center">جارٍ قراءة المجلد...</div>';
+  $("#nativeBrowserEmpty").hidden = true;
+  nativeCall("listDirectory",{treeUri:nativeBrowserRoot.uri,path:path}).then(function(result){
+    var list = $("#nativeBrowserList"); list.innerHTML = "";
+    var entries = result.entries || [];
+    $("#nativeBrowserEmpty").hidden = entries.length !== 0;
+    entries.forEach(function(entry){
+      var row = document.createElement("button");
+      row.type = "button"; row.className = "big-btn";
+      row.style.cssText = "width:100%;display:flex;align-items:center;justify-content:flex-start;gap:12px;margin:6px 0;text-align:right;min-height:54px";
+      var icon = document.createElement("span"); icon.textContent = entry.directory ? "📁" : "📄"; icon.style.fontSize = "22px";
+      var label = document.createElement("span"); label.textContent = entry.name; label.style.cssText = "overflow-wrap:anywhere;flex:1;text-align:right";
+      var meta = document.createElement("small"); meta.textContent = entry.directory ? "مجلد" : "JSON";
+      row.appendChild(icon); row.appendChild(label); row.appendChild(meta);
+      row.addEventListener("click",function(){
+        if(entry.directory){ nativeBrowserPath.push(entry.name); renderNativeBrowser(); return; }
+        nativeCall("readText",{uri:entry.uri}).then(function(content){
+          var file = new File([content],entry.name,{type:"application/json"});
+          loadFiles([{file:file,name:entry.name,relPath:entry.name,parent:null}],entry.name,null,false);
+          document.getElementById("nativeBrowserView").hidden = true;
+          openEditor(0,true);
+        }).catch(function(err){showToast(err.message || "تعذرت قراءة الملف");});
+      });
+      list.appendChild(row);
+    });
+  }).catch(function(err){
+    $("#nativeBrowserList").innerHTML = "";
+    $("#nativeBrowserEmpty").hidden = false;
+    showToast(err.message || "تعذر عرض محتويات المجلد");
+  });
+}
+function chooseNativeBrowserRoot(){
+  nativeCall("pickFolder",{}).then(function(res){
+    nativeBrowserRoot = {uri:res.uri,name:res.name || "مجلد"};
+    nativeBrowserPath = [];
+    try { localStorage.setItem("lottie-native-last",JSON.stringify(nativeBrowserRoot)); } catch(e){}
+    showNativeBrowser(); renderNativeBrowser();
+  }).catch(function(err){if(err && err.message!=="cancelled") showToast(err.message || "تعذر اختيار المجلد");});
+}
+$("#nativeBrowserBack").addEventListener("click",function(){goStart();});
+$("#nativeBrowserUp").addEventListener("click",function(){if(nativeBrowserPath.length){nativeBrowserPath.pop();renderNativeBrowser();}else goStart();});
+$("#nativeBrowserChoose").addEventListener("click",chooseNativeBrowserRoot);
 function pickFolder(){
   tryLockPortrait();
   if(NATIVE){
-    nativeCall("pickFolder", {}).then(function(res){
-      var files = (res && res.files || []).map(function(e){ return { uri:e.uri, name:e.name, relPath:e.relPath, size:e.size, modified:e.modified, parent:res.uri }; });
-      try { localStorage.setItem("lottie-native-last", JSON.stringify({ uri:res.uri, name:res.name })); } catch(e){}
-      loadFiles(files, res.name || "مجلد", null, true, res.uri);
-    }).catch(function(err){ if(err && err.message !== "cancelled") showStatus("تعذر فتح المجلد."); });
+    chooseNativeBrowserRoot();
     return;
   }
   if(window.showDirectoryPicker){
