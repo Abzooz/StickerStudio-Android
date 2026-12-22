@@ -698,8 +698,18 @@ window.__nativeProgress = function(id, percent, message){
   var p=Math.max(0,Math.min(100,Number(percent)||0));
   $("#telegramProgressBar").style.width=p+"%"; $("#telegramProgressPct").textContent=p+"%"; $("#telegramProgressRing").style.setProperty("--pct",p); $("#telegramProgressLabel").textContent=message||"جاري التنفيذ...";
   var text=String(message||"");
-  var target=(text.indexOf("التحويل")>=0 || text.indexOf("تحويل")>=0 || p>=48) ? $("#telegramConvertLog") : $("#telegramDownloadLog");
-  target.textContent+=(target.textContent?"\n":"")+message; target.scrollTop=target.scrollHeight;
+  var isConvert=text.indexOf("سجل التحويل:")===0;
+  var isDownload=text.indexOf("سجل التحميل:")===0;
+  if(isConvert || isDownload){
+    var target=isConvert ? $("#telegramConvertLog") : $("#telegramDownloadLog");
+    var match=text.match(/—\\s*([^—]+?)\\s*—\\s*(اكتمل|فشل)/);
+    if(match){
+      var stickerName=match[1].trim();
+      var mark=match[2]==="اكتمل" ? "✓" : "✕";
+      target.textContent+=(target.textContent?"\\n":"")+stickerName+"  "+mark;
+      target.scrollTop=target.scrollHeight;
+    }
+  }
 };
 window.__nativeResult = function(id, ok, payload){
   var cb = nativeCbs[id]; if(!cb) return;
