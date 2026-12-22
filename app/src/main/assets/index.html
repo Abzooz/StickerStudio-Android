@@ -1467,12 +1467,15 @@ function showGalleryHome(){
   startGroup.hidden = false;
 }
 function showFolderView(){
-  startView.hidden = true; singleView.hidden = true; settingsView.hidden = true; editorView.hidden = true; folderView.hidden = false;
+  startView.hidden = true; singleView.hidden = true; settingsView.hidden = true; editorView.hidden = true; telegramView.hidden = true; folderView.hidden = false;
+  var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "none";
 }
 function openSettings(push, ret){
   settingsReturn = ret === "start" ? "start" : "folder";
   closeMenus();
-  startView.hidden = true; singleView.hidden = true; folderView.hidden = true; settingsView.hidden = false;
+  /* الإعدادات شاشة مستقلة؛ أخفِ شاشة التحميل والمحرر حتى لا يبقى حقل الرابط خلفها. */
+  startView.hidden = true; singleView.hidden = true; folderView.hidden = true; editorView.hidden = true; telegramView.hidden = true; settingsView.hidden = false;
+  var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "none";
   if(colsInput) colsInput.value = String(gridCols);
   if(rowsInput) rowsInput.value = String(gridRows);
   updateSortTicks();
@@ -1811,6 +1814,7 @@ function commitStep(dir){
 }
 function stepViewer(dir){ commitStep(dir); }
 function openSingle(idx, push){
+  var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "none";
   if(!items[idx]) return;
   if(!viewerOpen) savedScroll = window.scrollY;
   viewerOpen = true; viewerIndex = idx;
@@ -1881,6 +1885,7 @@ stage.addEventListener("pointercancel", function(){
 
 /* ===== الرجوع: زر ظاهر + سجل المتصفح ===== */
 function goStart(){
+  var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "grid";
   viewerOpen = false; viewerToken++;
   editorOpen = false; editorToken++;
   if(editorAnim){ try{ editorAnim.destroy(); }catch(e){} editorAnim = null; }
@@ -2830,6 +2835,7 @@ $("#galleryBackBtn").addEventListener("click", function(){
 });
 $("#homeSettingsBtn").addEventListener("click", function(){ openSettings(true, "start"); });
 $("#downloadBtn").addEventListener("click", function(){
+  var globalButton = document.getElementById("globalSettingsBtn"); if(globalButton) globalButton.style.display = "none";
   startView.hidden=true; folderView.hidden=true; settingsView.hidden=true; singleView.hidden=true; editorView.hidden=true; telegramView.hidden=false;
   $("#telegramLinkInput").value=""; $("#telegramProgressWrap").hidden=!queueRunning; renderPackQueue();
   if(!lsGet("lottie-telegram-token")) showToast("أضف رمز التوكن أولاً من الإعدادات");
@@ -3115,6 +3121,9 @@ window.addEventListener("resize", function(){ applyGridDims(false); });
 })();
 </script>
 <button type="button" class="icon-btn" id="globalSettingsBtn" aria-label="الإعدادات" title="الإعدادات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
-<script>document.getElementById("globalSettingsBtn").addEventListener("click",function(){document.getElementById("homeSettingsBtn").click();});</script>
+<script>document.getElementById("globalSettingsBtn").addEventListener("click",function(){
+  if(document.getElementById("startView").hidden) return;
+  document.getElementById("homeSettingsBtn").click();
+});</script>
 </body>
 </html>
