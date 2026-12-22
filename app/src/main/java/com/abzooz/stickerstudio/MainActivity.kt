@@ -528,7 +528,7 @@ class MainActivity : ComponentActivity() {
                             } finally { c.disconnect() }
                             val done = downloadCompleted.incrementAndGet()
                             progress(id, (done * 45 / stickers.length()).coerceAtLeast(1),
-                                "سجل التحميل: الملصق ${i + 1}/${stickers.length()} — $uniqueId — اكتمل")
+                                "سجل التحميل: الملصق ${i + 1}/${stickers.length()} — $uniqueId — اكتمل (نجح $done، فشل 0)")
                             Downloaded(i, uniqueId, path, temp)
                         } catch (e: Exception) {
                             temp.delete()
