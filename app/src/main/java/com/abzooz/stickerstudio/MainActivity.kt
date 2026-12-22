@@ -3,7 +3,6 @@ package com.abzooz.stickerstudio
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -493,23 +492,125 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun makeImageLottieJson(bitmap: Bitmap, name: String): String {
+    private fun makeImageAsset(bitmap: Bitmap, assetId: String): JSONObject {
         val size = 512
         val normalized = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val scale = minOf(size.toFloat() / bitmap.width, size.toFloat() / bitmap.height)
-        val w = bitmap.width * scale
-        val h = bitmap.height * scale
-        Canvas(normalized).drawBitmap(bitmap, null, RectF((size-w)/2f, (size-h)/2f, (size+w)/2f, (size+h)/2f), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-        val png = java.io.ByteArrayOutputStream().use { out -> normalized.compress(Bitmap.CompressFormat.PNG, 100, out); out.toByteArray() }
-        normalized.recycle()
-        val asset = JSONObject().put("id","img_0").put("w",size).put("h",size).put("u","").put("p","data:image/png;base64,"+Base64.encodeToString(png,Base64.NO_WRAP)).put("e",1)
+        try {
+            val scale = minOf(size.toFloat() / bitmap.width, size.toFloat() / bitmap.height)
+            val w = bitmap.width * scale
+            val h = bitmap.height * scale
+            Canvas(normalized).drawBitmap(
+                bitmap, null,
+                RectF((size - w) / 2f, (size - h) / 2f, (size + w) / 2f, (size + h) / 2f),
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            )
+            val png = java.io.ByteArrayOutputStream().use { out ->
+                normalized.compress(Bitmap.CompressFormat.PNG, 100, out)
+                out.toByteArray()
+            }
+            return JSONObject()
+                .put("id", assetId).put("w", size).put("h", size).put("u", "")
+                .put("p", "data:image/png;base64," + Base64.encodeToString(png, Base64.NO_WRAP))
+                .put("e", 1)
+        } finally {
+            normalized.recycle()
+        }
+    }
+
+    private fun makeImageLayer(name: String, assetId: String, index: Int, ip: Int, op: Int): JSONObject {
         val transform = JSONObject()
-            .put("o",JSONObject().put("a",0).put("k",100)).put("r",JSONObject().put("a",0).put("k",0))
-            .put("p",JSONObject().put("a",0).put("k",JSONArray().put(256).put(256).put(0)))
-            .put("a",JSONObject().put("a",0).put("k",JSONArray().put(256).put(256).put(0)))
-            .put("s",JSONObject().put("a",0).put("k",JSONArray().put(100).put(100).put(100)))
-        val layer = JSONObject().put("ddd",0).put("ind",1).put("ty",2).put("nm",name).put("refId","img_0").put("sr",1).put("ks",transform).put("ao",0).put("ip",0).put("op",1).put("st",0).put("bm",0)
-        return JSONObject().put("v","5.7.4").put("fr",30).put("ip",0).put("op",1).put("w",size).put("h",size).put("nm",name).put("ddd",0).put("assets",JSONArray().put(asset)).put("layers",JSONArray().put(layer)).toString()
+            .put("o", JSONObject().put("a", 0).put("k", 100))
+            .put("r", JSONObject().put("a", 0).put("k", 0))
+            .put("p", JSONObject().put("a", 0).put("k", JSONArray().put(256).put(256).put(0)))
+            .put("a", JSONObject().put("a", 0).put("k", JSONArray().put(256).put(256).put(0)))
+            .put("s", JSONObject().put("a", 0).put("k", JSONArray().put(100).put(100).put(100)))
+        return JSONObject()
+            .put("ddd", 0).put("ind", index + 1).put("ty", 2)
+            .put("nm", name + " frame " + (index + 1)).put("refId", assetId)
+            .put("sr", 1).put("ks", transform).put("ao", 0)
+            .put("ip", ip).put("op", op).put("st", 0).put("bm", 0)
+    }
+
+    private fun makeImageLottieJson(bitmap: Bitmap, name: String): String {
+        val assets = JSONArray().put(makeImageAsset(bitmap, "img_0"))
+        val layers = JSONArray().put(makeImageLayer(name, "img_0", 0, 0, 1))
+        return JSONObject()
+            .put("v", "5.7.4").put("fr", 30).put("ip", 0).put("op", 1)
+            .put("w", 512).put("h", 512).put("nm", name).put("ddd", 0)
+            .put("assets", assets).put("layers", layers)
+            .toString()
+    }
+
+    /**
+     * Decode WEBP through libwebp so animated WEBP packs retain their frames.
+     * The native decoder reuses its output bitmap, so each selected frame is copied
+     * before the next decode call.
+     */
+    private fun makeWebpLottieJson(bytes: ByteArray, name: String): String {
+        if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) {
+            throw IllegalStateException("حجم ملف WEBP غير صالح أو أكبر من 20 ميجابايت")
+        }
+        val decoder = com.aureusapps.android.webpandroid.decoder.WebPDecoder(this)
+        try {
+            val buffer = java.nio.ByteBuffer.allocateDirect(bytes.size)
+            buffer.put(bytes)
+            buffer.flip()
+            decoder.setDataBuffer(buffer)
+            val info = decoder.decodeInfo()
+
+            if (!info.hasAnimation || info.frameCount <= 1) {
+                val frame = decoder.decodeNextFrame().frame
+                    ?: throw IllegalStateException("تعذر فك صورة WEBP")
+                return makeImageLottieJson(frame, name)
+            }
+
+            val fps = 30
+            val maxFrames = 90
+            val sampleEvery = kotlin.math.ceil(info.frameCount.toDouble() / maxFrames).toInt().coerceAtLeast(1)
+            val assets = JSONArray()
+            val layers = JSONArray()
+            var decodedIndex = 0
+            var previousSelectedTimestamp = 0L
+            var totalFrames = 0
+
+            while (decoder.hasNextFrame()) {
+                val decoded = decoder.decodeNextFrame()
+                val frame = decoded.frame
+                    ?: throw IllegalStateException("تعذر فك إطار WEBP رقم ${decodedIndex + 1}")
+                val timestamp = decoded.timestamp.toLong().coerceAtLeast(0L)
+                val keepFrame = decodedIndex % sampleEvery == 0 || decodedIndex == info.frameCount - 1
+
+                if (keepFrame) {
+                    val copied = frame.copy(Bitmap.Config.ARGB_8888, false)
+                        ?: throw IllegalStateException("تعذر نسخ إطار WEBP رقم ${decodedIndex + 1}")
+                    val assetId = "img_${layers.length()}"
+                    try {
+                        assets.put(makeImageAsset(copied, assetId))
+                    } finally {
+                        copied.recycle()
+                    }
+
+                    val startFrame = kotlin.math.round(previousSelectedTimestamp * fps / 1000.0).toInt()
+                    val endFrame = kotlin.math.round(timestamp * fps / 1000.0).toInt().coerceAtLeast(startFrame + 1)
+                    layers.put(makeImageLayer(name, assetId, layers.length(), startFrame, endFrame))
+                    previousSelectedTimestamp = timestamp
+                    totalFrames = endFrame
+                }
+                decodedIndex++
+            }
+
+            if (layers.length() == 0) {
+                throw IllegalStateException("لم يتم استخراج إطارات WEBP")
+            }
+
+            return JSONObject()
+                .put("v", "5.7.4").put("fr", fps).put("ip", 0).put("op", totalFrames.coerceAtLeast(1))
+                .put("w", 512).put("h", 512).put("nm", name).put("ddd", 0)
+                .put("assets", assets).put("layers", layers)
+                .toString()
+        } finally {
+            decoder.release()
+        }
     }
 
     private fun makeVideoLottieJson(bytes: ByteArray, name: String): String {
@@ -632,11 +733,7 @@ class MainActivity : ComponentActivity() {
                         val jsonText = when {
                             item.path.endsWith(".tgs", true) ->
                                 GZIPInputStream(ByteArrayInputStream(bytes)).bufferedReader(Charsets.UTF_8).use { it.readText() }
-                            item.path.endsWith(".webp", true) -> {
-                                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                                    ?: throw IllegalStateException("تعذر فك صورة WEBP للملصق ${item.index + 1}")
-                                try { makeImageLottieJson(bitmap, item.uniqueId) } finally { bitmap.recycle() }
-                            }
+                            item.path.endsWith(".webp", true) -> makeWebpLottieJson(bytes, item.uniqueId)
                             item.path.endsWith(".webm", true) -> makeVideoLottieJson(bytes, item.uniqueId)
                             else -> throw IllegalStateException("صيغة الملصق غير مدعومة: ${item.path.substringAfterLast('.', "unknown")}")
                         }
