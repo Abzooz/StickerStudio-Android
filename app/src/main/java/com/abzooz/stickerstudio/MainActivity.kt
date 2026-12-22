@@ -2,6 +2,13 @@ package com.abzooz.stickerstudio
 
 import android.content.ClipData
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.media.MediaMetadataRetriever
+import android.util.Base64
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.JavascriptInterface
@@ -407,84 +414,127 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun makeImageLottieJson(bitmap: Bitmap, name: String): String {
+        val size = 512
+        val normalized = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val scale = minOf(size.toFloat() / bitmap.width, size.toFloat() / bitmap.height)
+        val w = bitmap.width * scale
+        val h = bitmap.height * scale
+        Canvas(normalized).drawBitmap(bitmap, null, RectF((size-w)/2f, (size-h)/2f, (size+w)/2f, (size+h)/2f), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        val png = java.io.ByteArrayOutputStream().use { out -> normalized.compress(Bitmap.CompressFormat.PNG, 100, out); out.toByteArray() }
+        normalized.recycle()
+        val asset = JSONObject().put("id","img_0").put("w",size).put("h",size).put("u","").put("p","data:image/png;base64,"+Base64.encodeToString(png,Base64.NO_WRAP)).put("e",1)
+        val transform = JSONObject()
+            .put("o",JSONObject().put("a",0).put("k",100)).put("r",JSONObject().put("a",0).put("k",0))
+            .put("p",JSONObject().put("a",0).put("k",JSONArray().put(256).put(256).put(0)))
+            .put("a",JSONObject().put("a",0).put("k",JSONArray().put(256).put(256).put(0)))
+            .put("s",JSONObject().put("a",0).put("k",JSONArray().put(100).put(100).put(100)))
+        val layer = JSONObject().put("ddd",0).put("ind",1).put("ty",2).put("nm",name).put("refId","img_0").put("sr",1).put("ks",transform).put("ao",0).put("ip",0).put("op",1).put("st",0).put("bm",0)
+        return JSONObject().put("v","5.7.4").put("fr",30).put("ip",0).put("op",1).put("w",size).put("h",size).put("nm",name).put("ddd",0).put("assets",JSONArray().put(asset)).put("layers",JSONArray().put(layer)).toString()
+    }
+
+    private fun makeVideoLottieJson(bytes: ByteArray, name: String): String {
+        val temp = File.createTempFile("sticker-video-", ".webm", cacheDir)
+        var retriever: MediaMetadataRetriever? = null
+        try {
+            temp.writeBytes(bytes)
+            retriever = MediaMetadataRetriever()
+            retriever.setDataSource(temp.absolutePath)
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                ?: throw IllegalStateException("تعذر قراءة مدة ملصق WEBM")
+            if (duration <= 0) throw IllegalStateException("مدة ملصق WEBM غير صالحة")
+            val count = ((duration * 15L + 999L) / 1000L).toInt().coerceIn(1,90)
+            val rate = count * 1000f / duration.toFloat()
+            val assets = JSONArray()
+            val layers = JSONArray()
+            for (i in 0 until count) {
+                val timeUs = (i.toLong() * duration * 1000L / count) + 1L
+                val frame = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                    ?: throw IllegalStateException("تعذر استخراج إطار من ملصق WEBM")
+                val size = 512
+                val normalized = Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888)
+                val scale = minOf(size.toFloat()/frame.width,size.toFloat()/frame.height)
+                val w=frame.width*scale; val h=frame.height*scale
+                Canvas(normalized).drawBitmap(frame,null,RectF((size-w)/2f,(size-h)/2f,(size+w)/2f,(size+h)/2f),Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                frame.recycle()
+                val png=java.io.ByteArrayOutputStream().use { out -> normalized.compress(Bitmap.CompressFormat.PNG,100,out); out.toByteArray() }
+                normalized.recycle()
+                val assetId="img_"+i
+                assets.put(JSONObject().put("id",assetId).put("w",size).put("h",size).put("u","").put("p","data:image/png;base64,"+Base64.encodeToString(png,Base64.NO_WRAP)).put("e",1))
+                val transform=JSONObject()
+                    .put("o",JSONObject().put("a",0).put("k",100)).put("r",JSONObject().put("a",0).put("k",0))
+                    .put("p",JSONObject().put("a",0).put("k",JSONArray().put(256).put(256).put(0)))
+                    .put("a",JSONObject().put("a",0).put("k",JSONArray().put(256).put(256).put(0)))
+                    .put("s",JSONObject().put("a",0).put("k",JSONArray().put(100).put(100).put(100)))
+                layers.put(JSONObject().put("ddd",0).put("ind",i+1).put("ty",2).put("nm",name+" frame "+(i+1)).put("refId",assetId).put("sr",1).put("ks",transform).put("ao",0).put("ip",i).put("op",i+1).put("st",0).put("bm",0))
+            }
+            return JSONObject().put("v","5.7.4").put("fr",rate).put("ip",0).put("op",count).put("w",512).put("h",512).put("nm",name).put("ddd",0).put("assets",assets).put("layers",layers).toString()
+        } finally {
+            try { retriever?.release() } catch (_: Exception) {}
+            temp.delete()
+        }
+    }
+
     private fun downloadTelegramPack(id: Int, link: String, token: String, folderUri: String) {
         var connection: HttpURLConnection? = null
         try {
             if (token.isBlank()) throw IllegalArgumentException("أضف رمز التوكن أولاً من الإعدادات")
             if (folderUri.isBlank()) throw IllegalArgumentException("اختر مجلد حفظ الملصقات المحمّلة من الإعدادات")
             val (_, packName) = parseTelegramPackLink(link)
-            val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
-                ?: throw IllegalStateException("مجلد التحميل غير متاح")
-
+            val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri)) ?: throw IllegalStateException("مجلد التحميل غير متاح")
             fun requestJson(urlText: String): JSONObject {
-                val c = URL(urlText).openConnection() as HttpURLConnection
-                c.connectTimeout = 15000
-                c.readTimeout = 30000
-                c.requestMethod = "GET"
-                c.setRequestProperty("User-Agent", "StickerStudio-Android")
-                connection = c
-                val code = c.responseCode
-                val stream = if (code in 200..299) c.inputStream else c.errorStream
-                val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-                c.disconnect()
-                connection = null
-                if (code !in 200..299) throw IllegalStateException("تعذر الاتصال بتيليجرام (HTTP " + code + ")")
-                val json = JSONObject(body)
-                if (!json.optBoolean("ok")) throw IllegalStateException(json.optString("description", "رفض تيليجرام الطلب"))
+                val c=URL(urlText).openConnection() as HttpURLConnection
+                c.connectTimeout=15000; c.readTimeout=30000; c.requestMethod="GET"; c.setRequestProperty("User-Agent","StickerStudio-Android")
+                connection=c
+                val code=c.responseCode
+                val stream=if(code in 200..299)c.inputStream else c.errorStream
+                val body=stream?.bufferedReader(Charsets.UTF_8)?.use{it.readText()} ?: ""
+                c.disconnect(); connection=null
+                if(code !in 200..299) throw IllegalStateException("تعذر الاتصال بتيليجرام (HTTP "+code+")")
+                val json=JSONObject(body)
+                if(!json.optBoolean("ok")) throw IllegalStateException(json.optString("description","رفض تيليجرام الطلب"))
                 return json
             }
-
-            progress(id, 2, "جاري الاتصال بتيليجرام...")
-            val encodedToken = java.net.URLEncoder.encode(token, "UTF-8")
-            val encodedPack = java.net.URLEncoder.encode(packName, "UTF-8")
-            val pack = requestJson("https://api.telegram.org/bot" + encodedToken + "/getStickerSet?name=" + encodedPack).getJSONObject("result")
-            val stickers = pack.optJSONArray("stickers") ?: JSONArray()
-            if (stickers.length() == 0) throw IllegalStateException("حزمة الملصقات فارغة")
-            progress(id, 8, "تم العثور على " + stickers.length() + " ملصقاً")
-
-            // TGS is gzip-compressed Lottie JSON. Never relabel WEBP/WEBM binary bytes as JSON.
-            for (i in 0 until stickers.length()) {
-                val format = stickers.getJSONObject(i).optString("format")
-                if (format != "animated") {
-                    val type = if (format == "video") "WEBM" else "WEBP"
-                    throw IllegalStateException("الحزمة تحتوي ملصقات " + type + ". تحويلها إلى Lottie JSON متوافق مع المحرر يحتاج محوّلاً إضافياً؛ لم يتم حفظ ملفات تالفة.")
+            progress(id,2,"جاري الاتصال بتيليجرام...")
+            val encodedToken=java.net.URLEncoder.encode(token,"UTF-8")
+            val encodedPack=java.net.URLEncoder.encode(packName,"UTF-8")
+            val pack=requestJson("https://api.telegram.org/bot"+encodedToken+"/getStickerSet?name="+encodedPack).getJSONObject("result")
+            val stickers=pack.optJSONArray("stickers") ?: JSONArray()
+            if(stickers.length()==0) throw IllegalStateException("حزمة الملصقات فارغة")
+            progress(id,8,"تم العثور على "+stickers.length()+" ملصقاً")
+            var saved=0
+            for(i in 0 until stickers.length()){
+                val sticker=stickers.getJSONObject(i)
+                val fileId=sticker.getString("file_id")
+                val uniqueId=sticker.optString("file_unique_id","sticker_"+(i+1))
+                progress(id,10+(i*80/stickers.length()),"جاري تنزيل الملصق "+(i+1)+"/"+stickers.length()+"...")
+                val info=requestJson("https://api.telegram.org/bot"+encodedToken+"/getFile?file_id="+java.net.URLEncoder.encode(fileId,"UTF-8")).getJSONObject("result")
+                val path=info.getString("file_path")
+                val c=URL("https://api.telegram.org/file/bot"+encodedToken+"/"+path).openConnection() as HttpURLConnection
+                c.connectTimeout=15000; c.readTimeout=30000; c.requestMethod="GET"; connection=c
+                if(c.responseCode !in 200..299) throw IllegalStateException("فشل تنزيل الملصق "+(i+1))
+                val bytes=c.inputStream.use{it.readBytes()}
+                c.disconnect(); connection=null
+                val jsonText=when{
+                    path.endsWith(".tgs",true)->GZIPInputStream(ByteArrayInputStream(bytes)).bufferedReader(Charsets.UTF_8).use{it.readText()}
+                    path.endsWith(".webp",true)->{
+                        val bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.size) ?: throw IllegalStateException("تعذر فك صورة WEBP للملصق "+(i+1))
+                        try{makeImageLottieJson(bitmap,uniqueId)}finally{bitmap.recycle()}
+                    }
+                    path.endsWith(".webm",true)->makeVideoLottieJson(bytes,uniqueId)
+                    else->throw IllegalStateException("صيغة الملصق غير مدعومة: "+path.substringAfterLast('.', "unknown"))
                 }
-            }
-
-            var saved = 0
-            for (i in 0 until stickers.length()) {
-                val sticker = stickers.getJSONObject(i)
-                val fileId = sticker.getString("file_id")
-                val uniqueId = sticker.optString("file_unique_id", "sticker_" + (i + 1))
-                progress(id, 10 + (i * 80 / stickers.length()), "جاري تنزيل الملصق " + (i + 1) + "/" + stickers.length() + "...")
-                val fileInfo = requestJson("https://api.telegram.org/bot" + encodedToken + "/getFile?file_id=" + java.net.URLEncoder.encode(fileId, "UTF-8")).getJSONObject("result")
-                val filePath = fileInfo.getString("file_path")
-                if (!filePath.endsWith(".tgs", true)) throw IllegalStateException("صيغة الملصق غير مدعومة للتحويل إلى JSON: " + filePath)
-                val c = URL("https://api.telegram.org/file/bot" + token + "/" + filePath).openConnection() as HttpURLConnection
-                c.connectTimeout = 15000
-                c.readTimeout = 30000
-                c.requestMethod = "GET"
-                connection = c
-                if (c.responseCode !in 200..299) throw IllegalStateException("فشل تنزيل الملصق " + (i + 1))
-                val compressed = c.inputStream.use { it.readBytes() }
-                c.disconnect()
-                connection = null
-
-                val jsonText = GZIPInputStream(ByteArrayInputStream(compressed)).bufferedReader(Charsets.UTF_8).use { it.readText() }
-                val animation = JSONObject(jsonText)
-                if (!animation.has("layers") || !animation.has("fr") || !animation.has("ip") || !animation.has("op")) {
-                    throw IllegalStateException("ملف الملصق لا يحتوي بنية Lottie JSON صالحة")
-                }
-                val outputName = uniqueId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"
-                writeUnique(root, outputName, jsonText)
+                val animation=JSONObject(jsonText)
+                if(!animation.has("layers")||!animation.has("fr")||!animation.has("ip")||!animation.has("op")) throw IllegalStateException("الملصق "+(i+1)+" لم ينتج Lottie JSON صالحاً")
+                writeUnique(root,uniqueId.replace(Regex("[^A-Za-z0-9_-]"),"_")+".json",jsonText)
                 saved++
-                progress(id, 10 + ((i + 1) * 85 / stickers.length()), "تم تحويل وحفظ " + (i + 1) + "/" + stickers.length() + " إلى JSON")
+                progress(id,10+((i+1)*85/stickers.length()),"تم تحويل وحفظ "+(i+1)+"/"+stickers.length()+" إلى JSON")
             }
-            progress(id, 100, "اكتمل التحويل والحفظ")
-            success(id, JSONObject().put("count", saved).put("total", stickers.length()).put("packName", packName))
-        } catch (e: Exception) {
+            progress(id,100,"اكتمل التحويل والحفظ")
+            success(id,JSONObject().put("count",saved).put("total",stickers.length()).put("packName",packName))
+        }catch(e:Exception){
             connection?.disconnect()
-            fail(id, e.message ?: "تعذر تنزيل حزمة تيليجرام")
+            fail(id,e.message ?: "تعذر تنزيل حزمة تيليجرام")
         }
     }
 
