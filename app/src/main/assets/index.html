@@ -7,8 +7,8 @@
 <title>ملفات JSON المتحركة</title>
 <style>
   :root{
-    --bg:#0E1226; --surface:#1B2340; --ink:#FFFFFF; --muted:#9AA3C7;
-    --line:#2A3560; --accent:#FF4D5E; --accent-dark:#FF7A88; --accent-soft:#341624;
+    --bg:#090D20; --surface:#171D38; --ink:#F7F8FF; --muted:#A4AED0;
+    --line:#303B67; --accent:#7C6CFF; --accent-dark:#A99EFF; --accent-soft:#29264F;
     --danger:#FF8A94; --danger-soft:#3A1622; --radius:14px;
     --shadow:0 8px 24px rgba(0,0,0,.45);
   }
@@ -254,6 +254,8 @@
 .toast .toast-check{color:#16A34A}
 .home-gear-btn{display:none}
 
+
+.queue-entry{display:flex;gap:8px;align-items:center}.queue-entry .download-input{flex:1;min-width:0}.queue-entry .big-btn{min-width:82px;background:linear-gradient(135deg,#6557E8,#3288E8);color:#fff;border:0}.queue-toggle{display:flex;align-items:center;gap:10px;width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:#202849;color:var(--ink);font-weight:800;text-align:right}.queue-toggle span:first-child{flex:1}.queue-items{display:flex;flex-direction:column;gap:6px;max-height:180px;overflow:auto;padding:4px 2px}.queue-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#111A35;min-width:0}.queue-item .queue-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}.queue-item small{color:var(--muted);font-size:11px}.queue-remove{border:0;background:transparent;color:#FF8998;font-size:18px;padding:2px 6px}.active-pack-row{display:flex;align-items:center;gap:12px}.active-pack-row>b{flex:1;min-width:0}.progress-ring{--pct:0;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#8B75FF calc(var(--pct)*1%),#303B67 0);position:relative;flex:0 0 auto;box-shadow:0 0 18px #6557E855}.progress-ring:before{content:"";position:absolute;inset:5px;border-radius:50%;background:#171D38}.progress-ring span{position:relative;font-size:12px;font-weight:900;direction:ltr}.logs-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.log-panel{min-width:0;display:flex;flex-direction:column;gap:6px}.log-panel>b{font-size:13px}.log-panel .download-log{max-height:130px;min-height:48px;padding:8px;font-size:11px}.download-progress>div{background:linear-gradient(90deg,#7665FF,#36A1FF)}
 </style>
 </head>
 <body>
@@ -323,12 +325,19 @@
 <main id="telegramView" class="folder-view" hidden>
   <div class="bar"><button type="button" class="icon-btn" id="telegramBackBtn" aria-label="رجوع">←</button><div class="info-text"><div class="info-name">تحميل ملصقات تيليجرام</div></div></div>
   <section class="download-card">
-    <b>الصق رابط حزمة الملصقات</b>
-    <input class="download-input" id="telegramLinkInput" type="url" placeholder="https://t.me/addstickers/... أو addemoji/..." autocomplete="off">
-    <button type="button" class="big-btn" id="telegramStartBtn" style="background:var(--accent);color:#fff">بدء التحميل</button>
+    <div class="queue-entry">
+      <input class="download-input" id="telegramLinkInput" type="url" placeholder="" autocomplete="off" aria-label="رابط حزمة تيليجرام">
+      <button type="button" class="big-btn" id="telegramStartBtn">إضافة</button>
+    </div>
+    <button type="button" class="queue-toggle" id="queueToggleBtn" aria-expanded="false"><span>قائمة الانتظار</span><span id="queueCount">0/10</span><span id="queueChevron">⌄</span></button>
+    <div id="queuePanel" hidden><div id="queueItems" class="queue-items"></div></div>
     <div id="telegramProgressWrap" hidden>
-      <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:6px"><b id="telegramProgressLabel">جاري الاتصال...</b><b id="telegramProgressPct">0%</b></div>
+      <div class="active-pack-row"><b id="telegramProgressLabel">جاري الاتصال...</b><div class="progress-ring" id="telegramProgressRing"><span id="telegramProgressPct">0%</span></div></div>
       <div class="download-progress"><div id="telegramProgressBar"></div></div>
+    </div>
+    <div class="logs-grid">
+      <section class="log-panel"><b>سجل التحميل</b><div id="telegramDownloadLog" class="download-log"></div></section>
+      <section class="log-panel"><b>سجل التحويل</b><div id="telegramConvertLog" class="download-log"></div></section>
     </div>
     <div id="telegramLog" class="download-log" hidden></div>
   </section>
@@ -686,8 +695,10 @@ var currentRootUri = null;
 window.__nativeProgress = function(id, percent, message){
   if(id !== telegramProgressId) return;
   var p=Math.max(0,Math.min(100,Number(percent)||0));
-  $("#telegramProgressBar").style.width=p+"%"; $("#telegramProgressPct").textContent=p+"%"; $("#telegramProgressLabel").textContent=message||"جاري التحميل...";
-  var log=$("#telegramLog"); log.hidden=false; log.textContent+=(log.textContent?"\\n":"")+message+" — "+p+"%"; log.scrollTop=log.scrollHeight;
+  $("#telegramProgressBar").style.width=p+"%"; $("#telegramProgressPct").textContent=p+"%"; $("#telegramProgressRing").style.setProperty("--pct",p); $("#telegramProgressLabel").textContent=message||"جاري التنفيذ...";
+  var text=String(message||"");
+  var target=(text.indexOf("التحويل")>=0 || text.indexOf("تحويل")>=0 || p>=48) ? $("#telegramConvertLog") : $("#telegramDownloadLog");
+  target.textContent+=(target.textContent?"\\n":"")+message; target.scrollTop=target.scrollHeight;
 };
 window.__nativeResult = function(id, ok, payload){
   var cb = nativeCbs[id]; if(!cb) return;
@@ -2769,52 +2780,68 @@ $("#galleryBackBtn").addEventListener("click", function(){
 $("#homeSettingsBtn").addEventListener("click", function(){ openSettings(true, "start"); });
 $("#downloadBtn").addEventListener("click", function(){
   startView.hidden=true; folderView.hidden=true; settingsView.hidden=true; singleView.hidden=true; editorView.hidden=true; telegramView.hidden=false;
-  $("#telegramLinkInput").value=""; $("#telegramLog").textContent=""; $("#telegramLog").hidden=true; $("#telegramProgressWrap").hidden=true;
+  $("#telegramLinkInput").value=""; $("#telegramProgressWrap").hidden=!queueRunning; renderPackQueue();
   if(!lsGet("lottie-telegram-token")) showToast("أضف رمز التوكن أولاً من الإعدادات");
   try{history.pushState({view:"telegram"},"",location.href);}catch(e){}
 });
 $("#telegramBackBtn").addEventListener("click",function(){telegramView.hidden=true;goStart();});
-$("#telegramStartBtn").addEventListener("click",function(){
-  var link=$("#telegramLinkInput").value.trim(), token=lsGet("lottie-telegram-token"), folder=null, logs=null;
-  if(!token){showToast("أضف رمز التوكن أولاً من الإعدادات");return;}
-  function parseTelegramPackLink(value){
-    try{
-      var raw=String(value||"").trim();
-      if(!raw) return null;
-      var url=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)?raw:"https://"+raw);
-      var host=url.hostname.toLowerCase().replace(/^www\./,"");
-      if(host!=="t.me" && host!=="telegram.me") return null;
-      if(url.protocol!=="http:" && url.protocol!=="https:") return null;
-      var parts=url.pathname.split("/").filter(Boolean);
-      if(parts.length!==2) return null;
-      var kind=parts[0].toLowerCase();
-      if(kind!=="addstickers" && kind!=="addemoji") return null;
-      var pack=decodeURIComponent(parts[1]);
-      if(!/^[A-Za-z0-9_]{1,64}$/.test(pack)) return null;
-      return "https://t.me/"+kind+"/"+pack;
-    }catch(e){return null;}
-  }
-  var normalizedLink=parseTelegramPackLink(link);
-  if(!normalizedLink){showToast("رابط حزمة تيليجرام غير صحيح");return;}
-  link=normalizedLink;
+var packQueue=[], queueRunning=false, queueExpanded=false;
+function renderPackQueue(){
+  $("#queueCount").textContent=packQueue.length+"/10";
+  $("#queueItems").innerHTML="";
+  packQueue.forEach(function(item,index){
+    var row=document.createElement("div");row.className="queue-item";
+    var name=document.createElement("span");name.className="queue-name";name.textContent=item.link.split("/").pop();
+    var status=document.createElement("small");status.textContent=item.status;
+    row.appendChild(name);row.appendChild(status);
+    if(!item.running){var del=document.createElement("button");del.type="button";del.className="queue-remove";del.textContent="×";del.setAttribute("aria-label","حذف من الانتظار");del.onclick=function(){packQueue.splice(index,1);renderPackQueue();};row.appendChild(del);}
+    $("#queueItems").appendChild(row);
+  });
+  $("#queuePanel").hidden=!queueExpanded;
+  $("#queueToggleBtn").setAttribute("aria-expanded",String(queueExpanded));
+  $("#queueChevron").textContent=queueExpanded?"⌃":"⌄";
+}
+$("#queueToggleBtn").addEventListener("click",function(){queueExpanded=!queueExpanded;renderPackQueue();});
+function normalizePackLink(value){
+  try{var raw=String(value||"").trim();if(!raw)return null;var url=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw)?raw:"https://"+raw);
+    var host=url.hostname.toLowerCase().replace(/^www\./,"");if((host!=="t.me"&&host!=="telegram.me")||(url.protocol!=="http:"&&url.protocol!=="https:"))return null;
+    var parts=url.pathname.split("/").filter(Boolean);if(parts.length!==2)return null;var kind=parts[0].toLowerCase(),pack=decodeURIComponent(parts[1]);
+    if((kind!=="addstickers"&&kind!=="addemoji")||!/^[A-Za-z0-9_]{1,64}$/.test(pack))return null;return "https://t.me/"+kind+"/"+pack;
+  }catch(e){return null;}
+}
+function runPackQueue(){
+  if(queueRunning||!packQueue.length)return;
+  var token=lsGet("lottie-telegram-token"),folder=null,logs=null;
   try{folder=JSON.parse(lsGet("lottie-native-downloadfolder")||"null");logs=JSON.parse(lsGet("lottie-native-logfolder")||"null");}catch(e){}
-  if(!folder||!folder.uri){showToast("اختر مجلد حفظ الملصقات المحمّلة من الإعدادات");return;}
-  if(!logs||!logs.uri){showToast("اختر مجلد حفظ السجلات من الإعدادات");return;}
-  function beginDownload(){
-    $("#duplicatePackModal").hidden=true;
-    $("#telegramProgressWrap").hidden=false;$("#telegramLog").hidden=false;$("#telegramLog").textContent="";
-    $("#telegramProgressBar").style.width="0%";$("#telegramProgressPct").textContent="0%";$("#telegramProgressLabel").textContent="بدء الاتصال بتيليجرام...";
-    telegramProgressId=nativeCbSeq;
-    nativeCall("downloadTelegramPack",{link:link,token:token,folderUri:folder.uri}).then(function(result){
-      $("#telegramProgressBar").style.width="100%";$("#telegramProgressPct").textContent="100%";$("#telegramProgressLabel").textContent="اكتمل التحميل";
-      $("#telegramLog").textContent+="\\nتم حفظ "+(result.count||0)+" ملف JSON.";
-      return nativeCall("savePackHistory",{folderUri:logs.uri,link:link,count:result.count||0}).then(function(){showToast("اكتمل تنزيل الحزمة وحُفظ سجلها");});
-    }).catch(function(err){$("#telegramProgressLabel").textContent="تعذر إكمال التحميل";$("#telegramLog").textContent+="\\nخطأ: "+(err.message||"تعذر التحميل");showToast(err.message||"تعذر التحميل");});
-  }
-  nativeCall("checkPackHistory",{folderUri:logs.uri,link:link}).then(function(result){
-    if(result&&result.exists){$("#duplicatePackModal").hidden=false;$("#duplicateYes").onclick=beginDownload;$("#duplicateNo").onclick=function(){$("#duplicatePackModal").hidden=true;};}
-    else beginDownload();
-  }).catch(function(){showToast("تعذر قراءة سجل التحميلات");});
+  if(!token||!folder||!folder.uri||!logs||!logs.uri){showToast(!token?"أضف رمز التوكن أولاً من الإعدادات":(!folder||!folder.uri?"اختر مجلد حفظ الملصقات من الإعدادات":"اختر مجلد حفظ السجلات من الإعدادات"));return;}
+  queueRunning=true;var item=packQueue[0];item.running=true;item.status="جارٍ التنفيذ";renderPackQueue();
+  $("#telegramProgressWrap").hidden=false;$("#telegramDownloadLog").textContent="";$("#telegramConvertLog").textContent="";
+  $("#telegramProgressBar").style.width="0%";$("#telegramProgressRing").style.setProperty("--pct",0);$("#telegramProgressPct").textContent="0%";
+  telegramProgressId=nativeCbSeq;
+  nativeCall("checkPackHistory",{folderUri:logs.uri,link:item.link}).then(function(result){
+    if(result&&result.exists&&!item.force){
+      return new Promise(function(resolve,reject){
+        $("#duplicatePackModal").hidden=false;
+        $("#duplicateYes").onclick=function(){$("#duplicatePackModal").hidden=true;item.force=true;resolve(true);};
+        $("#duplicateNo").onclick=function(){$("#duplicatePackModal").hidden=true;reject(new Error("تم تخطي الحزمة الموجودة سابقاً"));};
+      });
+    }
+    return true;
+  }).then(function(){
+    return nativeCall("downloadTelegramPack",{link:item.link,token:token,folderUri:folder.uri});
+  }).then(function(result){
+    item.status="مكتملة";
+    return nativeCall("savePackHistory",{folderUri:logs.uri,link:item.link,count:result.count||0}).then(function(){showToast("اكتملت الحزمة وحُفظت ملفات JSON");});
+  }).catch(function(err){item.status=err.message==="تم تخطي الحزمة الموجودة سابقاً"?"تم التخطي":"فشلت";if(item.status==="فشلت")showToast(err.message||"تعذر تنفيذ الحزمة");})
+  .finally(function(){packQueue.shift();queueRunning=false;renderPackQueue();if(packQueue.length)runPackQueue();else $("#telegramProgressLabel").textContent="لا توجد حزم قيد التنفيذ";});
+}
+$("#telegramStartBtn").addEventListener("click",function(){
+  var link=normalizePackLink($("#telegramLinkInput").value);
+  if(!link){showToast("أدخل رابط حزمة تيليجرام صحيحاً");return;}
+  if(packQueue.length>=10){showToast("قائمة الانتظار ممتلئة (10 حزم)");return;}
+  if(packQueue.some(function(x){return x.link===link;})){showToast("هذه الحزمة موجودة في قائمة الانتظار");return;}
+  packQueue.push({link:link,status:"في الانتظار",running:false,force:false});
+  $("#telegramLinkInput").value="";renderPackQueue();runPackQueue();
 });
 $("#convertBtn").addEventListener("click", function(){
   if(!NATIVE){ showToast("تحويل ملفات TGS متاح داخل تطبيق أندرويد"); return; }
