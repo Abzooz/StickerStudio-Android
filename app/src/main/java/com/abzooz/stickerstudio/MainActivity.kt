@@ -232,7 +232,7 @@ class MainActivity : ComponentActivity() {
                 val quotedName = JSONObject.quote(name)
                 runOnUiThread {
                     web.evaluateJavascript(
-                        "(function(){var n=$quotedName,t=$quotedContent;var f=new File([t],n,{type:'application/json'});if(typeof loadFiles==='function'){loadFiles([{file:f,name:n,relPath:n,parent:null}],n,null,true);if(window.items&&window.items.length&&typeof openSingle==='function'){openSingle(0,true);}}else{window.__incomingJson={name:n,content:t};}})();",
+                        "(function(){var n=$quotedName,t=$quotedContent;var f=new File([t],n,{type:'application/json'});if(typeof loadFiles==='function'&&typeof openEditor==='function'){loadFiles([{file:f,name:n,relPath:n,parent:null}],n,null,false);openEditor(0,true);}else{window.__incomingJson={name:n,content:t};}})();",
                         null
                     )
                 }
