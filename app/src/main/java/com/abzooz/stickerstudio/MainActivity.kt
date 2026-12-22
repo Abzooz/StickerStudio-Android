@@ -3,7 +3,6 @@ package com.abzooz.stickerstudio
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -199,7 +198,13 @@ class MainActivity : ComponentActivity() {
             web.restoreState(savedInstanceState)
         }
         onBackPressedDispatcher.addCallback(this) {
-            if (::web.isInitialized && web.canGoBack()) web.goBack() else finish()
+            if (::web.isInitialized) {
+                web.evaluateJavascript("(function(){return !!(window.__nativeBrowserGoUp&&window.__nativeBrowserGoUp());})()") { value ->
+                    if (value != "true") {
+                        if (web.canGoBack()) web.goBack() else finish()
+                    }
+                }
+            } else finish()
         }
     }
 
@@ -334,7 +339,7 @@ class MainActivity : ComponentActivity() {
                                 val entries = JSONArray()
                                 directory.listFiles().sortedWith(compareBy<DocumentFile>({ !it.isDirectory }, { (it.name ?: "").lowercase() })).forEach { child ->
                                     val name = child.name ?: return@forEach
-                                    if (child.isDirectory || name.endsWith(".json", true)) {
+                                    if (child.isDirectory || child.isFile) {
                                         entries.put(JSONObject()
                                             .put("name", name)
                                             .put("uri", child.uri.toString())
@@ -387,9 +392,13 @@ class MainActivity : ComponentActivity() {
                             }
                             "shareFiles" -> shareFiles(callbackId, args.optJSONArray("uris") ?: JSONArray())
                             "shareTextFile" -> shareTextFile(callbackId, args.optString("name", "edited.json"), args.optString("content", ""))
-                            "downloadTelegramPack" -> downloadTelegramPack(callbackId, args.optString("link"), args.optString("token"), args.optString("folderUri"))
-                            "checkPackHistory" -> checkPackHistory(callbackId, args.optString("folderUri"), args.optString("link"))
-                            "savePackHistory" -> savePackHistory(callbackId, args.optString("folderUri"), args.optString("link"), args.optInt("count"))
+                            "downloadTelegramPack" -> {
+                                val mode = args.optString("mode", "json")
+                                if (mode == "original") downloadOriginalTelegramPack(callbackId, args.optString("link"), args.optString("token"), args.optString("folderUri"))
+                                else downloadTelegramPack(callbackId, args.optString("link"), args.optString("token"), args.optString("folderUri"))
+                            }
+                            "checkPackHistory" -> checkPackHistory(callbackId, args.optString("folderUri"), args.optString("link"), args.optString("mode", "json"))
+                            "savePackHistory" -> savePackHistory(callbackId, args.optString("folderUri"), args.optString("link"), args.optString("mode", "json"))
                             else -> fail(callbackId, "عملية غير مدعومة: " + method)
                         }
                     } catch (e: Exception) {
@@ -402,20 +411,48 @@ class MainActivity : ComponentActivity() {
 
 
 
-    private fun historyFile(folderUri: String): DocumentFile {
+    private fun historyFile(folderUri: String, mode: String): DocumentFile {
         val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
-            ?: throw IllegalStateException("مجلد السجلات غير متاح")
-        return root.findFile("download-history.json")
-            ?: root.createFile("application/json", "download-history.json")
-            ?: throw IllegalStateException("تعذر إنشاء ملف سجل التحميلات")
+            ?: throw IllegalStateException("مجلد سجل الحزم غير متاح")
+        val fileName = if (mode == "original") "original-packs.txt" else "json-packs.txt"
+        return root.findFile(fileName)
+            ?: root.createFile("text/plain", fileName)
+            ?: throw IllegalStateException("تعذر إنشاء ملف سجل الحزم")
     }
 
-    private fun readHistory(folderUri: String): JSONArray {
+    private fun readHistory(folderUri: String, mode: String): LinkedHashSet<String> {
         val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
-            ?: throw IllegalStateException("مجلد السجلات غير متاح")
-        val file = root.findFile("download-history.json") ?: return JSONArray()
-        val raw = contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "[]"
-        return try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+            ?: throw IllegalStateException("مجلد سجل الحزم غير متاح")
+        val fileName = if (mode == "original") "original-packs.txt" else "json-packs.txt"
+        val file = root.findFile(fileName)
+        if (file != null) {
+            val raw = contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            return raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toCollection(linkedSetOf())
+        }
+        // ترحيل سجل JSON القديم مرة واحدة إلى TXT مع الاحتفاظ بأسماء الحزم فقط.
+        if (mode == "json") {
+            val legacy = root.findFile("download-history.json") ?: return linkedSetOf()
+            val raw = contentResolver.openInputStream(legacy.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "[]"
+            val names = linkedSetOf<String>()
+            try {
+                val oldRecords = JSONArray(raw)
+                for (i in 0 until oldRecords.length()) {
+                    val record = oldRecords.optJSONObject(i) ?: continue
+                    var name = record.optString("packName").trim()
+                    if (name.isBlank()) name = record.optString("link").substringAfterLast('/').trim()
+                    if (name.matches(Regex("[A-Za-z0-9_]{1,64}"))) names.add(name)
+                }
+            } catch (_: Exception) {}
+            if (names.isNotEmpty()) {
+                val migrated = historyFile(folderUri, mode)
+                contentResolver.openOutputStream(migrated.uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use {
+                    it.write(names.joinToString("\n", postfix = "\n"))
+                } ?: throw IllegalStateException("تعذر ترحيل سجل الحزم القديم")
+                legacy.delete()
+            }
+            return names
+        }
+        return linkedSetOf()
     }
 
     private fun parseTelegramPackLink(link: String): Pair<String, String> {
@@ -447,69 +484,152 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun checkPackHistory(id: Int, folderUri: String, link: String) {
+    private fun checkPackHistory(id: Int, folderUri: String, link: String, mode: String) {
         try {
-            if (folderUri.isBlank()) throw IllegalArgumentException("اختر مجلد حفظ السجلات من الإعدادات")
-            val key = normalizedPackLink(link)
-            val history = readHistory(folderUri)
-            var exists = false
-            for (i in 0 until history.length()) {
-                if (normalizedPackLink(history.optJSONObject(i)?.optString("link") ?: "") == key) {
-                    exists = true
-                    break
-                }
-            }
-            success(id, JSONObject().put("exists", exists))
+            if (folderUri.isBlank()) throw IllegalArgumentException("اختر مجلد حفظ سجل الحزم من الإعدادات")
+            val (_, packName) = parseTelegramPackLink(link)
+            val exists = readHistory(folderUri, mode).contains(packName)
+            success(id, JSONObject().put("exists", exists).put("packName", packName))
         } catch (e: Exception) {
-            fail(id, e.message ?: "تعذر قراءة سجل التحميلات")
+            fail(id, e.message ?: "تعذر قراءة سجل الحزم")
         }
     }
 
-    private fun savePackHistory(id: Int, folderUri: String, link: String, count: Int) {
+    private fun savePackHistory(id: Int, folderUri: String, link: String, mode: String) {
         try {
-            if (folderUri.isBlank()) throw IllegalArgumentException("مجلد السجلات غير محدد")
-            val history = readHistory(folderUri)
-            val key = normalizedPackLink(link)
-            val record = JSONObject()
-                .put("link", key)
-                .put("packName", key.substringAfterLast('/'))
-                .put("count", count)
-                .put("downloadedAt", System.currentTimeMillis())
-            var replaced = false
-            for (i in 0 until history.length()) {
-                if (normalizedPackLink(history.optJSONObject(i)?.optString("link") ?: "") == key) {
-                    history.put(i, record)
-                    replaced = true
-                    break
-                }
-            }
-            if (!replaced) history.put(record)
-            val file = historyFile(folderUri)
-            contentResolver.openOutputStream(file.uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use { it.write(history.toString(2)) }
-                ?: throw IllegalStateException("تعذر حفظ سجل الحزمة")
-            success(id, JSONObject().put("ok", true).put("records", history.length()))
+            if (folderUri.isBlank()) throw IllegalArgumentException("مجلد سجل الحزم غير محدد")
+            val (_, packName) = parseTelegramPackLink(link)
+            val names = readHistory(folderUri, mode)
+            names.add(packName)
+            val file = historyFile(folderUri, mode)
+            contentResolver.openOutputStream(file.uri, "wt")?.bufferedWriter(Charsets.UTF_8)?.use {
+                it.write(names.joinToString("\n", postfix = if (names.isEmpty()) "" else "\n"))
+            } ?: throw IllegalStateException("تعذر حفظ سجل الحزم")
+            success(id, JSONObject().put("ok", true).put("records", names.size))
         } catch (e: Exception) {
-            fail(id, e.message ?: "تعذر حفظ سجل التحميلات")
+            fail(id, e.message ?: "تعذر حفظ سجل الحزم")
         }
+    }
+
+    private fun makeImageAsset(bitmap: Bitmap, assetId: String): JSONObject {
+        val size = 512
+        val normalized = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        try {
+            val scale = minOf(size.toFloat() / bitmap.width, size.toFloat() / bitmap.height)
+            val w = bitmap.width * scale
+            val h = bitmap.height * scale
+            Canvas(normalized).drawBitmap(
+                bitmap, null,
+                RectF((size - w) / 2f, (size - h) / 2f, (size + w) / 2f, (size + h) / 2f),
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            )
+            val png = java.io.ByteArrayOutputStream().use { out ->
+                normalized.compress(Bitmap.CompressFormat.PNG, 100, out)
+                out.toByteArray()
+            }
+            return JSONObject()
+                .put("id", assetId).put("w", size).put("h", size).put("u", "")
+                .put("p", "data:image/png;base64," + Base64.encodeToString(png, Base64.NO_WRAP))
+                .put("e", 1)
+        } finally {
+            normalized.recycle()
+        }
+    }
+
+    private fun makeImageLayer(name: String, assetId: String, index: Int, ip: Int, op: Int): JSONObject {
+        val transform = JSONObject()
+            .put("o", JSONObject().put("a", 0).put("k", 100))
+            .put("r", JSONObject().put("a", 0).put("k", 0))
+            .put("p", JSONObject().put("a", 0).put("k", JSONArray().put(256).put(256).put(0)))
+            .put("a", JSONObject().put("a", 0).put("k", JSONArray().put(256).put(256).put(0)))
+            .put("s", JSONObject().put("a", 0).put("k", JSONArray().put(100).put(100).put(100)))
+        return JSONObject()
+            .put("ddd", 0).put("ind", index + 1).put("ty", 2)
+            .put("nm", name + " frame " + (index + 1)).put("refId", assetId)
+            .put("sr", 1).put("ks", transform).put("ao", 0)
+            .put("ip", ip).put("op", op).put("st", 0).put("bm", 0)
     }
 
     private fun makeImageLottieJson(bitmap: Bitmap, name: String): String {
-        val size = 512
-        val normalized = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val scale = minOf(size.toFloat() / bitmap.width, size.toFloat() / bitmap.height)
-        val w = bitmap.width * scale
-        val h = bitmap.height * scale
-        Canvas(normalized).drawBitmap(bitmap, null, RectF((size-w)/2f, (size-h)/2f, (size+w)/2f, (size+h)/2f), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-        val png = java.io.ByteArrayOutputStream().use { out -> normalized.compress(Bitmap.CompressFormat.PNG, 100, out); out.toByteArray() }
-        normalized.recycle()
-        val asset = JSONObject().put("id","img_0").put("w",size).put("h",size).put("u","").put("p","data:image/png;base64,"+Base64.encodeToString(png,Base64.NO_WRAP)).put("e",1)
-        val transform = JSONObject()
-            .put("o",JSONObject().put("a",0).put("k",100)).put("r",JSONObject().put("a",0).put("k",0))
-            .put("p",JSONObject().put("a",0).put("k",JSONArray().put(256).put(256).put(0)))
-            .put("a",JSONObject().put("a",0).put("k",JSONArray().put(256).put(256).put(0)))
-            .put("s",JSONObject().put("a",0).put("k",JSONArray().put(100).put(100).put(100)))
-        val layer = JSONObject().put("ddd",0).put("ind",1).put("ty",2).put("nm",name).put("refId","img_0").put("sr",1).put("ks",transform).put("ao",0).put("ip",0).put("op",1).put("st",0).put("bm",0)
-        return JSONObject().put("v","5.7.4").put("fr",30).put("ip",0).put("op",1).put("w",size).put("h",size).put("nm",name).put("ddd",0).put("assets",JSONArray().put(asset)).put("layers",JSONArray().put(layer)).toString()
+        val assets = JSONArray().put(makeImageAsset(bitmap, "img_0"))
+        val layers = JSONArray().put(makeImageLayer(name, "img_0", 0, 0, 1))
+        return JSONObject()
+            .put("v", "5.7.4").put("fr", 30).put("ip", 0).put("op", 1)
+            .put("w", 512).put("h", 512).put("nm", name).put("ddd", 0)
+            .put("assets", assets).put("layers", layers)
+            .toString()
+    }
+
+    /**
+     * Decode WEBP through libwebp so animated WEBP packs retain their frames.
+     * The native decoder reuses its output bitmap, so each selected frame is copied
+     * before the next decode call.
+     */
+    private fun makeWebpLottieJson(bytes: ByteArray, name: String): String {
+        if (bytes.isEmpty() || bytes.size > 20 * 1024 * 1024) {
+            throw IllegalStateException("حجم ملف WEBP غير صالح أو أكبر من 20 ميجابايت")
+        }
+        val decoder = com.aureusapps.android.webpandroid.decoder.WebPDecoder(this)
+        try {
+            val buffer = java.nio.ByteBuffer.allocateDirect(bytes.size)
+            buffer.put(bytes)
+            buffer.flip()
+            decoder.setDataBuffer(buffer)
+            val info = decoder.decodeInfo()
+
+            if (!info.hasAnimation || info.frameCount <= 1) {
+                val frame = decoder.decodeNextFrame().frame
+                    ?: throw IllegalStateException("تعذر فك صورة WEBP")
+                return makeImageLottieJson(frame, name)
+            }
+
+            val fps = 30
+            val maxFrames = 90
+            val sampleEvery = kotlin.math.ceil(info.frameCount.toDouble() / maxFrames).toInt().coerceAtLeast(1)
+            val assets = JSONArray()
+            val layers = JSONArray()
+            var decodedIndex = 0
+            var previousSelectedTimestamp = 0L
+            var totalFrames = 0
+
+            while (decoder.hasNextFrame()) {
+                val decoded = decoder.decodeNextFrame()
+                val frame = decoded.frame
+                    ?: throw IllegalStateException("تعذر فك إطار WEBP رقم ${decodedIndex + 1}")
+                val timestamp = decoded.timestamp.toLong().coerceAtLeast(0L)
+                val keepFrame = decodedIndex % sampleEvery == 0 || decodedIndex == info.frameCount - 1
+
+                if (keepFrame) {
+                    val copied = frame.copy(Bitmap.Config.ARGB_8888, false)
+                        ?: throw IllegalStateException("تعذر نسخ إطار WEBP رقم ${decodedIndex + 1}")
+                    val assetId = "img_${layers.length()}"
+                    try {
+                        assets.put(makeImageAsset(copied, assetId))
+                    } finally {
+                        copied.recycle()
+                    }
+
+                    val startFrame = kotlin.math.round(previousSelectedTimestamp * fps / 1000.0).toInt()
+                    val endFrame = kotlin.math.round(timestamp * fps / 1000.0).toInt().coerceAtLeast(startFrame + 1)
+                    layers.put(makeImageLayer(name, assetId, layers.length(), startFrame, endFrame))
+                    previousSelectedTimestamp = timestamp
+                    totalFrames = endFrame
+                }
+                decodedIndex++
+            }
+
+            if (layers.length() == 0) {
+                throw IllegalStateException("لم يتم استخراج إطارات WEBP")
+            }
+
+            return JSONObject()
+                .put("v", "5.7.4").put("fr", fps).put("ip", 0).put("op", totalFrames.coerceAtLeast(1))
+                .put("w", 512).put("h", 512).put("nm", name).put("ddd", 0)
+                .put("assets", assets).put("layers", layers)
+                .toString()
+        } finally {
+            decoder.release()
+        }
     }
 
     private fun makeVideoLottieJson(bytes: ByteArray, name: String): String {
@@ -632,11 +752,7 @@ class MainActivity : ComponentActivity() {
                         val jsonText = when {
                             item.path.endsWith(".tgs", true) ->
                                 GZIPInputStream(ByteArrayInputStream(bytes)).bufferedReader(Charsets.UTF_8).use { it.readText() }
-                            item.path.endsWith(".webp", true) -> {
-                                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                                    ?: throw IllegalStateException("تعذر فك صورة WEBP للملصق ${item.index + 1}")
-                                try { makeImageLottieJson(bitmap, item.uniqueId) } finally { bitmap.recycle() }
-                            }
+                            item.path.endsWith(".webp", true) -> makeWebpLottieJson(bytes, item.uniqueId)
                             item.path.endsWith(".webm", true) -> makeVideoLottieJson(bytes, item.uniqueId)
                             else -> throw IllegalStateException("صيغة الملصق غير مدعومة: ${item.path.substringAfterLast('.', "unknown")}")
                         }
@@ -666,6 +782,91 @@ class MainActivity : ComponentActivity() {
             }
         } catch (e: Exception) {
             fail(id, e.message ?: "تعذر تنزيل حزمة تيليجرام")
+        }
+    }
+
+    private fun downloadOriginalTelegramPack(id: Int, link: String, token: String, folderUri: String) {
+        val temporary = java.util.Collections.synchronizedList(mutableListOf<File>())
+        try {
+            if (token.isBlank()) throw IllegalArgumentException("أضف رمز التوكن أولاً من الإعدادات")
+            if (folderUri.isBlank()) throw IllegalArgumentException("اختر مجلد حفظ الحزم الأصلية من الإعدادات")
+            val (_, packName) = parseTelegramPackLink(link)
+            val root = DocumentFile.fromTreeUri(this, Uri.parse(folderUri))
+                ?: throw IllegalStateException("مجلد حفظ الحزم الأصلية غير متاح")
+            val packFolder = root.findFile(packName) ?: root.createDirectory(packName)
+                ?: throw IllegalStateException("تعذر إنشاء مجلد الحزمة")
+            fun requestJson(urlText: String): JSONObject {
+                val c = URL(urlText).openConnection() as HttpURLConnection
+                try {
+                    c.connectTimeout = 15000; c.readTimeout = 30000
+                    c.requestMethod = "GET"; c.setRequestProperty("User-Agent", "StickerStudio-Android")
+                    val code = c.responseCode
+                    val stream = if (code in 200..299) c.inputStream else c.errorStream
+                    val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+                    if (code !in 200..299) throw IllegalStateException("تعذر الاتصال بتيليجرام (HTTP $code)")
+                    val json = JSONObject(body)
+                    if (!json.optBoolean("ok")) throw IllegalStateException(json.optString("description", "رفض تيليجرام الطلب"))
+                    return json
+                } finally { c.disconnect() }
+            }
+            val encodedToken = java.net.URLEncoder.encode(token, "UTF-8")
+            val encodedPack = java.net.URLEncoder.encode(packName, "UTF-8")
+            progress(id, 1, "جاري جلب بيانات الحزمة الأصلية...")
+            val stickers = requestJson("https://api.telegram.org/bot$encodedToken/getStickerSet?name=$encodedPack")
+                .getJSONObject("result").optJSONArray("stickers") ?: JSONArray()
+            if (stickers.length() == 0) throw IllegalStateException("حزمة الملصقات فارغة")
+            data class OriginalItem(val index: Int, val name: String, val file: File)
+            val executor = Executors.newFixedThreadPool(3)
+            val futures = (0 until stickers.length()).map { index ->
+                executor.submit<OriginalItem> {
+                    val sticker = stickers.getJSONObject(index)
+                    val name = sticker.optString("file_unique_id", "sticker_${index + 1}")
+                    val info = requestJson("https://api.telegram.org/bot$encodedToken/getFile?file_id=" +
+                        java.net.URLEncoder.encode(sticker.getString("file_id"), "UTF-8")).getJSONObject("result")
+                    val remotePath = info.getString("file_path")
+                    val extension = remotePath.substringAfterLast('.', "bin").lowercase().replace(Regex("[^a-z0-9]"), "")
+                    val temp = File.createTempFile("original-sticker-", ".tmp", cacheDir)
+                    temporary.add(temp)
+                    try {
+                        val c = URL("https://api.telegram.org/file/bot$encodedToken/$remotePath").openConnection() as HttpURLConnection
+                        try {
+                            c.connectTimeout = 15000; c.readTimeout = 60000
+                            if (c.responseCode !in 200..299) throw IllegalStateException("فشل تنزيل الملف")
+                            c.inputStream.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
+                        } finally { c.disconnect() }
+                        OriginalItem(index, name.replace(Regex("[^A-Za-z0-9_-]"), "_") + "." + extension, temp)
+                    } catch (e: Exception) { temp.delete(); throw e }
+                }
+            }
+            executor.shutdown()
+            var successCount = 0
+            var failedCount = 0
+            futures.forEachIndexed { index, future ->
+                val label = stickers.optJSONObject(index)?.optString("file_unique_id", "sticker_${index + 1}") ?: "sticker_${index + 1}"
+                try {
+                    val item = future.get()
+                    val mime = when (item.name.substringAfterLast('.').lowercase()) {
+                        "webp" -> "image/webp"; "webm" -> "video/webm"; "tgs" -> "application/gzip"; else -> "application/octet-stream"
+                    }
+                    val output = packFolder.createFile(mime, item.name)
+                        ?: throw IllegalStateException("تعذر حفظ الملف الأصلي")
+                    contentResolver.openOutputStream(output.uri, "wt")?.use { out -> item.file.inputStream().use { it.copyTo(out) } }
+                        ?: throw IllegalStateException("تعذر كتابة الملف الأصلي")
+                    successCount++
+                    progress(id, successCount * 100 / stickers.length(), "سجل التحميل: الملف — $label — اكتمل (نجح $successCount، فشل $failedCount)")
+                } catch (_: Exception) {
+                    failedCount++
+                    progress(id, (index + 1) * 100 / stickers.length(), "سجل التحميل: الملف — $label — فشل (نجح $successCount، فشل $failedCount)")
+                }
+            }
+            if (successCount == 0) throw IllegalStateException("فشل تنزيل جميع ملفات الحزمة الأصلية")
+            progress(id, 100, "اكتمل تحميل الحزمة الأصلية داخل مجلد $packName")
+            success(id, JSONObject().put("count", successCount).put("failed", failedCount)
+                .put("total", stickers.length()).put("packName", packName))
+        } catch (e: Exception) {
+            fail(id, e.message ?: "تعذر تحميل الحزمة الأصلية")
+        } finally {
+            temporary.forEach { try { it.delete() } catch (_: Exception) {} }
         }
     }
 
