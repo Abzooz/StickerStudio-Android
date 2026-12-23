@@ -759,6 +759,7 @@
 </div>
 
 <script src="lottie.js"></script>
+<script src="native-browser.js"></script>
 <script>
 (function(){
 "use strict";
@@ -1614,67 +1615,11 @@ function loadFiles(entries, folderName, rootHandle, pushHistory, rootUri){
   window.scrollTo(0, 0);
   schedule();
 }
-var nativeBrowserRoot = null, nativeBrowserPath = [], nativeBrowserEntries = [];
-function showNativeBrowser(){
-  startView.hidden = true; folderView.hidden = true; singleView.hidden = true; settingsView.hidden = true; telegramView.hidden = true; editorView.hidden = true; document.getElementById("downloadChoiceView").hidden=true;
-  document.getElementById("nativeBrowserView").hidden = false;
-  window.scrollTo(0,0);
-}
-function renderNativeBrowser(){
-  var path=nativeBrowserPath.join("/");
-  $("#nativeBrowserPath").textContent=path||(nativeBrowserRoot&&nativeBrowserRoot.name)||"المجلد الرئيسي";
-  $("#nativeBrowserTitle").textContent=nativeBrowserPath.length?nativeBrowserPath[nativeBrowserPath.length-1]:(nativeBrowserRoot&&nativeBrowserRoot.name)||"متصفح الملفات";
-  $("#nativeBrowserList").innerHTML='<div style="padding:18px;text-align:center">جارٍ قراءة المجلد...</div>';
-  $("#nativeBrowserEmpty").hidden=true;
-  nativeCall("listDirectory",{treeUri:nativeBrowserRoot.uri,path:path}).then(function(result){
-    nativeBrowserEntries=result.entries||[];
-    renderNativeBrowserEntries();
-  }).catch(function(err){
-    $("#nativeBrowserList").innerHTML="";$("#nativeBrowserEmpty").hidden=false;
-    showToast(err.message||"تعذر عرض محتويات المجلد");
-  });
-}
-function renderNativeBrowserEntries(){
-  var list=$("#nativeBrowserList");list.innerHTML="";
-  var query=($("#nativeBrowserSearch").value||"").trim().toLowerCase();
-  var entries=nativeBrowserEntries.filter(function(entry){return !query||entry.name.toLowerCase().indexOf(query)>=0;});
-  $("#nativeBrowserEmpty").hidden=entries.length!==0;
-  entries.forEach(function(entry){
-    var row=document.createElement("button");row.type="button";row.className="big-btn";
-    row.style.cssText="width:100%;display:flex;align-items:center;justify-content:flex-start;gap:12px;margin:6px 0;text-align:right;min-height:54px";
-    var icon=document.createElement("span");icon.textContent=entry.directory?"📁":"📄";icon.style.fontSize="22px";
-    var label=document.createElement("span");label.textContent=entry.name;label.style.cssText="overflow-wrap:anywhere;flex:1;text-align:right";
-    var meta=document.createElement("small");meta.textContent=entry.directory?"مجلد":(entry.name.split(".").pop().toUpperCase()+" · "+Math.max(1,Math.round((entry.size||0)/1024))+" KB");
-    row.appendChild(icon);row.appendChild(label);row.appendChild(meta);
-    row.addEventListener("click",function(){
-      if(entry.directory){nativeBrowserPath.push(entry.name);$("#nativeBrowserSearch").value="";renderNativeBrowser();return;}
-      if(!/\.json$/i.test(entry.name)){showToast("هذا الملف ظاهر في المتصفح، لكن المحرر يدعم ملفات JSON فقط");return;}
-      nativeCall("readText",{uri:entry.uri}).then(function(content){
-        var file=new File([content],entry.name,{type:"application/json"});
-        loadFiles([{file:file,name:entry.name,relPath:entry.name,parent:null}],entry.name,null,false);
-        document.getElementById("nativeBrowserView").hidden=true;openEditor(0,true);
-      }).catch(function(err){showToast(err.message||"تعذرت قراءة الملف");});
-    });
-    list.appendChild(row);
-  });
-}
-$("#nativeBrowserSearch").addEventListener("input",renderNativeBrowserEntries);
-function chooseNativeBrowserRoot(){
-  nativeCall("pickFolder",{}).then(function(res){
-    nativeBrowserRoot = {uri:res.uri,name:res.name || "مجلد"};
-    nativeBrowserPath = [];
-    try { localStorage.setItem("lottie-native-last",JSON.stringify(nativeBrowserRoot)); } catch(e){}
-    showNativeBrowser(); renderNativeBrowser();
-  }).catch(function(err){if(err && err.message!=="cancelled") showToast(err.message || "تعذر اختيار المجلد");});
-}
-$("#nativeBrowserBack").addEventListener("click",function(){goStart();});
-window.__nativeBrowserGoUp=function(){var view=document.getElementById("nativeBrowserView");if(!view||view.hidden)return false;if(nativeBrowserPath.length){nativeBrowserPath.pop();renderNativeBrowser();}else goStart();return true;};
-$("#nativeBrowserUp").addEventListener("click",function(){if(nativeBrowserPath.length){nativeBrowserPath.pop();renderNativeBrowser();}else goStart();});
-$("#nativeBrowserChoose").addEventListener("click",chooseNativeBrowserRoot);
 function pickFolder(){
   tryLockPortrait();
   if(NATIVE){
-    chooseNativeBrowserRoot();
+    if(window.NativeBrowser) window.NativeBrowser.open();
+    else showToast("تعذر تحميل متصفح الملفات الداخلي");
     return;
   }
   if(window.showDirectoryPicker){
@@ -3337,6 +3282,14 @@ updateSaveFolderLabel();
 updateViewToggle();
 applyGridDims();
 window.addEventListener("resize", function(){ applyGridDims(false); });
+window.NativeBrowser.init({
+  native: NATIVE,
+  call: nativeCall,
+  showToast: showToast,
+  goStart: goStart,
+  loadFiles: loadFiles,
+  openEditor: openEditor
+});
 })();
 </script>
 <button type="button" class="icon-btn" id="globalSettingsBtn" aria-label="الإعدادات" title="الإعدادات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
