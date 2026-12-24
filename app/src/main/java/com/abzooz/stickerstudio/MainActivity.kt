@@ -1020,16 +1020,17 @@ class MainActivity : ComponentActivity() {
                             val info = requestJson("https://api.telegram.org/bot$encodedToken/getFile?file_id=" +
                                 java.net.URLEncoder.encode(sticker.getString("file_id"), "UTF-8")).getJSONObject("result")
                             val remotePath = info.getString("file_path")
-                            temp = File.createTempFile("sticker-${i}-", ".bin", cacheDir)
-                            temporaryFiles.add(temp)
+                            val tempFile = File.createTempFile("sticker-${i}-", ".bin", cacheDir)
+                            temp = tempFile
+                            temporaryFiles.add(tempFile)
                             val c = URL("https://api.telegram.org/file/bot$encodedToken/$remotePath").openConnection() as HttpURLConnection
                             try {
                                 c.connectTimeout = 15000
                                 c.readTimeout = 60000
                                 if (c.responseCode !in 200..299) throw IllegalStateException("فشل تنزيل الملصق ${i + 1}")
-                                c.inputStream.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
+                                c.inputStream.use { input -> tempFile.outputStream().use { output -> input.copyTo(output) } }
                             } finally { c.disconnect() }
-                            DownloadResult(Downloaded(i, uniqueId, remotePath, temp), null)
+                            DownloadResult(Downloaded(i, uniqueId, remotePath, tempFile), null)
                         } catch (e: Exception) {
                             try { temp?.delete() } catch (_: Exception) {}
                             DownloadResult(null, e.message ?: "فشل تنزيل الملصق ${i + 1}")
