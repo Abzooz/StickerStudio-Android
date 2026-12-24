@@ -162,8 +162,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
-            isLongClickable = false
-            setOnLongClickListener { true }
             settings.domStorageEnabled = true
             settings.databaseEnabled = true
             settings.allowFileAccess = true
