@@ -462,22 +462,7 @@ body{
   </section>
 </main>
 
-<!-- ===== متصفح الملفات الداخلي ===== -->
-<main id="nativeBrowserView" class="folder-view" hidden>
-  <div class="bar">
-    <button type="button" class="icon-btn" id="nativeBrowserBack" aria-label="رجوع">←</button>
-    <div class="info-text"><div class="info-name" id="nativeBrowserTitle">متصفح الملفات</div><div class="info-count" id="nativeBrowserPath">اختر مجلداً</div></div>
-  </div>
-  <div style="display:flex;gap:8px;padding:12px 14px">
-    <button type="button" class="big-btn" id="nativeBrowserUp" style="flex:1">المجلد السابق</button>
-    <button type="button" class="big-btn" id="nativeBrowserChoose" style="flex:1">اختيار مجلد آخر</button>
-  </div>
-  <input id="nativeBrowserSearch" class="search-input" type="search" placeholder="بحث في الملفات والمجلدات" style="margin:4px 12px;width:calc(100% - 24px)">
-  <div id="nativeBrowserList" style="padding:4px 12px 24px;overflow:auto;min-height:0;flex:1"></div>
-  <p id="nativeBrowserEmpty" class="fav-empty" hidden>هذا المجلد فارغ أو لا يحتوي ملفات.</p>
-</main>
-
-<!-- ===== اختيار نوع التحميل ===== -->
+remove browser screen<!-- ===== اختيار نوع التحميل ===== -->
 <main id="downloadChoiceView" class="folder-view" hidden>
   <div class="bar"><button type="button" class="icon-btn" id="downloadChoiceBackBtn" aria-label="رجوع">←</button><div class="info-text"><div class="info-name">اختر نوع التحميل</div></div></div>
   <div style="display:flex;flex-direction:column;gap:12px;padding:18px">
@@ -821,7 +806,6 @@ body{
 </div>
 
 <script src="lottie.js"></script>
-<script src="native-browser.js"></script>
 <script>
 (function(){
 "use strict";
@@ -1615,13 +1599,13 @@ function showGalleryHome(){
   startGroup.hidden = false;
 }
 function showFolderView(){
-  startView.hidden = true; singleView.hidden = true; settingsView.hidden = true; editorView.hidden = true; telegramView.hidden = true; var browserView = document.getElementById("nativeBrowserView"); if(browserView) browserView.hidden = true; folderView.hidden = false;
+  startView.hidden = true; singleView.hidden = true; settingsView.hidden = true; editorView.hidden = true; telegramView.hidden = true; folderView.hidden = false;
 }
 function openSettings(push, ret){
   settingsReturn = ret === "start" ? "start" : "folder";
   closeMenus();
   /* الإعدادات شاشة مستقلة؛ أخفِ شاشة التحميل والمحرر حتى لا يبقى حقل الرابط خلفها. */
-  startView.hidden = true; singleView.hidden = true; folderView.hidden = true; editorView.hidden = true; telegramView.hidden = true; document.getElementById("downloadChoiceView").hidden=true; var browserView = document.getElementById("nativeBrowserView"); if(browserView) browserView.hidden = true; settingsView.hidden = false;
+  startView.hidden = true; singleView.hidden = true; folderView.hidden = true; editorView.hidden = true; telegramView.hidden = true; document.getElementById("downloadChoiceView").hidden=true; settingsView.hidden = false;
   if(colsInput) colsInput.value = String(gridCols);
   if(rowsInput) rowsInput.value = String(gridRows);
   updateSortTicks();
@@ -1680,8 +1664,15 @@ function loadFiles(entries, folderName, rootHandle, pushHistory, rootUri){
 function pickFolder(){
   tryLockPortrait();
   if(NATIVE){
-    if(window.NativeBrowser) window.NativeBrowser.open();
-    else showToast("تعذر تحميل متصفح الملفات الداخلي");
+    nativeCall("pickFolder", {}).then(function(res){
+      var files = (res && res.files || []).map(function(e){
+        return { uri:e.uri, name:e.name, relPath:e.relPath, size:e.size, modified:e.modified, parent:res.uri };
+      });
+      try { localStorage.setItem("lottie-native-last", JSON.stringify({ uri:res.uri, name:res.name })); } catch(e){}
+      loadFiles(files, res.name || "مجلد", null, true, res.uri);
+    }).catch(function(err){
+      if(err && err.message !== "cancelled") showStatus("تعذر فتح المجلد.");
+    });
     return;
   }
   if(window.showDirectoryPicker){
@@ -2088,7 +2079,6 @@ function goStart(){
   exitSelectionMode();
   unloadAllItems();
   singleView.hidden = true; folderView.hidden = true; settingsView.hidden = true; telegramView.hidden = true;
-  var browserView = document.getElementById("nativeBrowserView"); if(browserView) browserView.hidden = true;
   startView.hidden = false;
   try { history.replaceState({ view:"start" }, "", location.href); } catch(e){}
   favPanel.hidden = true; startGroup.hidden = false;
@@ -2104,12 +2094,6 @@ function backFromSettings(){
 function goBack(){
   /* أزرار الرجوع داخل التطبيق تنفذ الانتقال مباشرة؛ لا نعتمد على تأخر history.back(). */
   if(selectionMode){ exitSelectionMode(); return; }
-  var browserView = document.getElementById("nativeBrowserView");
-  if(browserView && !browserView.hidden){
-    if(nativeBrowserPath.length){ nativeBrowserPath.pop(); renderNativeBrowser(); }
-    else goStart();
-    return;
-  }
   var choiceView = document.getElementById("downloadChoiceView");
   if(!telegramView.hidden){
     telegramView.hidden = true;
@@ -3344,14 +3328,6 @@ updateSaveFolderLabel();
 updateViewToggle();
 applyGridDims();
 window.addEventListener("resize", function(){ applyGridDims(false); });
-window.NativeBrowser.init({
-  native: NATIVE,
-  call: nativeCall,
-  showToast: showToast,
-  goStart: goStart,
-  loadFiles: loadFiles,
-  openEditor: openEditor
-});
 })();
 </script>
 <button type="button" class="icon-btn" id="globalSettingsBtn" aria-label="الإعدادات" title="الإعدادات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
