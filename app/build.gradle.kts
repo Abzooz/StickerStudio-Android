@@ -25,20 +25,19 @@ android {
             val keystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
             val keyAliasValue = System.getenv("ANDROID_KEY_ALIAS")
             val keyPasswordValue = System.getenv("ANDROID_KEY_PASSWORD")
-            if (!keystorePath.isNullOrBlank() &&
-                !keystorePassword.isNullOrBlank() &&
-                !keyAliasValue.isNullOrBlank() &&
-                !keyPasswordValue.isNullOrBlank()
+            if (keystorePath.isNullOrBlank() ||
+                keystorePassword.isNullOrBlank() ||
+                keyAliasValue.isNullOrBlank() ||
+                keyPasswordValue.isNullOrBlank()
             ) {
-                storeFile = file(keystorePath)
-                storePassword = keystorePassword
-                keyAlias = keyAliasValue
-                keyPassword = keyPasswordValue
-            } else {
-                // Fallback: produce an installable APK for testing.
-                // Configure the GitHub secrets below for a persistent release signature.
-                initWith(getByName("debug"))
+                throw GradleException("Release signing credentials are missing")
             }
+
+            storeFile = file(keystorePath)
+            storeType = "PKCS12"
+            storePassword = keystorePassword
+            keyAlias = keyAliasValue
+            keyPassword = keyPasswordValue
         }
     }
     buildTypes {
