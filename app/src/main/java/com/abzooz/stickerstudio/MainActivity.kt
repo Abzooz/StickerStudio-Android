@@ -1,5 +1,6 @@
 package com.abzooz.stickerstudio
 
+import android.app.Dialog
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
@@ -8,12 +9,23 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.media.MediaMetadataRetriever
 import android.util.Base64
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.Window
+import android.widget.ArrayAdapter
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ListView
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -95,11 +107,9 @@ class MainActivity : ComponentActivity() {
                     "pickFolder" -> {
                         val root = DocumentFile.fromTreeUri(this, uri)
                             ?: throw IllegalStateException("تعذر فتح المجلد")
-                        val result = JSONObject()
-                            .put("uri", uri.toString())
-                            .put("name", root.name ?: "مجلد")
-                            .put("files", listJson(root))
-                        success(request.id, result)
+                        getSharedPreferences("file_browser", MODE_PRIVATE)
+                            .edit().putString("root_uri", uri.toString()).apply()
+                        runOnUiThread { showNativeFileBrowser(root, uri, request.id) }
                     }
                     "pickSaveFolder" -> {
                         val root = DocumentFile.fromTreeUri(this, uri)
@@ -287,6 +297,145 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    private fun showNativeFileBrowser(root: DocumentFile, rootUri: Uri, callbackId: Int) {
+        val dialog = Dialog(this)
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density + 0.5f).toInt()
+        val stack = arrayListOf(root)
+        val pathNames = arrayListOf<String>()
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(12))
+            setBackgroundColor(Color.WHITE)
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val upButton = Button(this).apply { text = "رجوع" }
+        val title = TextView(this).apply {
+            text = root.name ?: "ملفات الجهاز"
+            textSize = 19f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(Color.rgb(25, 35, 55))
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(upButton, LinearLayout.LayoutParams(dp(88), dp(48)))
+        header.addView(title, LinearLayout.LayoutParams(0, dp(48), 1f))
+        container.addView(header)
+
+        val pathText = TextView(this).apply {
+            textSize = 12f
+            setTextColor(Color.DKGRAY)
+            setPadding(dp(4), dp(4), dp(4), dp(10))
+        }
+        container.addView(pathText)
+
+        val listView = ListView(this).apply {
+            dividerHeight = dp(1)
+            isFastScrollEnabled = true
+        }
+        container.addView(listView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
+
+        val chooseButton = Button(this).apply { text = "اختيار هذا المجلد" }
+        container.addView(chooseButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        ))
+        dialog.setContentView(container)
+        dialog.setCancelable(true)
+        dialog.setOnCancelListener { fail(callbackId, "cancelled") }
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.white)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
+
+        var visibleEntries = emptyList<DocumentFile>()
+        fun finishWith(folder: DocumentFile, files: JSONArray) {
+            val result = JSONObject()
+                .put("uri", rootUri.toString())
+                .put("name", folder.name ?: root.name ?: "مجلد")
+                .put("files", files)
+            dialog.dismiss()
+            success(callbackId, result)
+        }
+        fun collectJson(folder: DocumentFile, prefix: String, out: JSONArray) {
+            folder.listFiles().forEach { child ->
+                val name = child.name ?: return@forEach
+                if (child.isDirectory) {
+                    val next = if (prefix.isEmpty()) name else "$prefix/$name"
+                    collectJson(child, next, out)
+                } else if (name.endsWith(".json", ignoreCase = true)) {
+                    val relative = if (prefix.isEmpty()) name else "$prefix/$name"
+                    out.put(JSONObject()
+                        .put("uri", child.uri.toString())
+                        .put("name", name)
+                        .put("relPath", relative)
+                        .put("size", child.length())
+                        .put("modified", child.lastModified()))
+                }
+            }
+        }
+        fun render() {
+            val current = stack.last()
+            title.text = current.name ?: "مجلد"
+            pathText.text = if (pathNames.isEmpty()) root.name ?: "المجلد الرئيسي"
+                else (listOf(root.name ?: "المجلد") + pathNames).joinToString("  ›  ")
+            upButton.isEnabled = stack.size > 1
+            visibleEntries = current.listFiles()
+                .filter { it.isDirectory || (it.isFile && (it.name ?: "").endsWith(".json", true)) }
+                .sortedWith(compareBy<DocumentFile>({ !it.isDirectory }, { (it.name ?: "").lowercase() }))
+            val labels = visibleEntries.map { item ->
+                val name = item.name ?: "عنصر"
+                if (item.isDirectory) "📁  $name" else "📄  $name"
+            }
+            listView.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
+            listView.emptyView = TextView(this).apply {
+                text = "لا توجد مجلدات أو ملفات JSON هنا"
+                gravity = Gravity.CENTER
+                setTextColor(Color.GRAY)
+            }
+            chooseButton.isEnabled = visibleEntries.any { it.isFile && (it.name ?: "").endsWith(".json", true) } ||
+                current.listFiles().any { it.isDirectory }
+        }
+        upButton.setOnClickListener {
+            if (stack.size > 1) {
+                stack.removeAt(stack.lastIndex)
+                if (pathNames.isNotEmpty()) pathNames.removeAt(pathNames.lastIndex)
+                render()
+            }
+        }
+        listView.setOnItemClickListener { _, _, position, _ ->
+            val selected = visibleEntries.getOrNull(position) ?: return@setOnItemClickListener
+            if (selected.isDirectory) {
+                stack.add(selected)
+                pathNames.add(selected.name ?: "مجلد")
+                render()
+            } else {
+                val fileName = selected.name ?: "sticker.json"
+                val relPath = (pathNames + fileName).joinToString("/")
+                val files = JSONArray().put(JSONObject()
+                    .put("uri", selected.uri.toString())
+                    .put("name", fileName)
+                    .put("relPath", relPath)
+                    .put("size", selected.length())
+                    .put("modified", selected.lastModified()))
+                finishWith(stack.last(), files)
+            }
+        }
+        chooseButton.setOnClickListener {
+            val files = JSONArray()
+            collectJson(stack.last(), "", files)
+            finishWith(stack.last(), files)
+        }
+        render()
+        dialog.show()
+        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    }
+
     inner class NativeBridge {
         @JavascriptInterface
         fun call(method: String, callbackId: Int, argsText: String) {
@@ -305,7 +454,30 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                "pickFolder", "pickSaveFolder", "copyToFolder", "moveToFolder", "writeToFolderPicker" -> {
+                "pickFolder" -> {
+                    runOnUiThread {
+                        if (pending != null) {
+                            fail(callbackId, "هناك عملية اختيار مجلد قيد التنفيذ")
+                        } else {
+                            val saved = getSharedPreferences("file_browser", MODE_PRIVATE)
+                                .getString("root_uri", null)
+                            val savedRoot = try {
+                                saved?.let { DocumentFile.fromTreeUri(this@MainActivity, Uri.parse(it)) }
+                            } catch (_: Exception) { null }
+                            if (savedRoot != null && savedRoot.exists() && savedRoot.isDirectory) {
+                                showNativeFileBrowser(savedRoot, Uri.parse(saved!!), callbackId)
+                            } else {
+                                pending = Pending(method, callbackId, args)
+                                try { treePicker.launch(null) }
+                                catch (e: Exception) {
+                                    pending = null
+                                    fail(callbackId, e.message ?: "تعذر اختيار مجلد البداية")
+                                }
+                            }
+                        }
+                    }
+                }
+                "pickSaveFolder", "copyToFolder", "moveToFolder", "writeToFolderPicker" -> {
                     runOnUiThread {
                         if (pending != null) {
                             fail(callbackId, "هناك عملية اختيار مجلد قيد التنفيذ")
