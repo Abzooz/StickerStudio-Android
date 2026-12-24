@@ -1036,7 +1036,6 @@ class MainActivity : ComponentActivity() {
                             DownloadResult(null, e.message ?: "فشل تنزيل الملصق ${i + 1}")
                         } })
                     }
-                }
 
                 var downloadsDone = 0
                 var downloadsFailed = 0
