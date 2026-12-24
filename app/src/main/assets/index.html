@@ -443,6 +443,33 @@ body{
   width:min(270px,82vw); height:72px !important; min-height:72px !important;
   flex:0 0 auto; font-size:19px;
 }
+
+/* ===== خلفية صفحة البداية: كحلي نيون بخطوط مائلة ===== */
+#startView.start-view{
+  isolation:isolate;
+  background:
+    radial-gradient(ellipse at 8% 42%,rgba(104,35,255,.24),transparent 43%),
+    radial-gradient(ellipse at 92% 70%,rgba(0,94,255,.22),transparent 46%),
+    radial-gradient(ellipse at 52% 8%,rgba(54,38,190,.20),transparent 48%),
+    linear-gradient(145deg,#05091F 0%,#0A0B2D 48%,#07152F 100%) !important;
+}
+#startView.start-view::before{
+  content:"";
+  position:absolute; inset:0; z-index:0; pointer-events:none;
+  background:
+    linear-gradient(150deg,transparent 0 27%,rgba(28,70,255,.0) 27.1%,rgba(44,79,255,.34) 27.25%,rgba(121,49,255,.12) 27.45%,transparent 27.8%),
+    linear-gradient(150deg,transparent 0 76%,rgba(34,78,255,.0) 76.1%,rgba(70,66,255,.28) 76.25%,rgba(137,49,255,.12) 76.45%,transparent 76.8%),
+    radial-gradient(ellipse at 50% 0%,rgba(39,54,255,.16),transparent 52%);
+  opacity:.9;
+}
+#startView.start-view > *{
+  position:relative;
+  z-index:1;
+}
+#startView.start-view > .home-gear-btn,
+#startView.start-view > .gallery-back-btn{
+  position:absolute;
+}
 </style>
 </head>
 <body>
