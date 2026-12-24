@@ -1034,7 +1034,7 @@ class MainActivity : ComponentActivity() {
                         } catch (e: Exception) {
                             try { temp?.delete() } catch (_: Exception) {}
                             DownloadResult(null, e.message ?: "فشل تنزيل الملصق ${i + 1}")
-                        })
+                        } })
                     }
                 }
 
