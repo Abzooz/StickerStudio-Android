@@ -1000,80 +1000,103 @@ class MainActivity : ComponentActivity() {
             val stickers = pack.optJSONArray("stickers") ?: JSONArray()
             if (stickers.length() == 0) throw IllegalStateException("حزمة الملصقات فارغة")
             data class Downloaded(val index: Int, val uniqueId: String, val path: String, val temp: File)
-            val downloaded = ArrayList<Downloaded>(stickers.length())
-            // المرحلة الأولى: تنزيل الحزمة كاملة، بثلاث مهام متوازية كحد أقصى.
-            val downloadExecutor = Executors.newFixedThreadPool(3)
+            data class DownloadResult(val item: Downloaded?, val error: String?)
+            data class ConvertResult(val item: Downloaded, val error: String?)
+            val total = stickers.length()
+            val temporaryFiles = java.util.Collections.synchronizedList(mutableListOf<File>())
+            val downloadExecutor = Executors.newFixedThreadPool(5)
+            val convertExecutor = Executors.newFixedThreadPool(5)
+            val downloadCompletions = java.util.concurrent.ExecutorCompletionService<DownloadResult>(downloadExecutor)
+            val convertCompletions = java.util.concurrent.ExecutorCompletionService<ConvertResult>(convertExecutor)
+            var conversionSubmitted = 0
             try {
-                val downloadCompleted = java.util.concurrent.atomic.AtomicInteger(0)
-                val downloadFutures = (0 until stickers.length()).map { i ->
-                    downloadExecutor.submit<Downloaded> {
-                        val sticker = stickers.getJSONObject(i)
-                        val uniqueId = sticker.optString("file_unique_id", "sticker_${i + 1}")
-                        val info = requestJson("https://api.telegram.org/bot$encodedToken/getFile?file_id=" +
-                            java.net.URLEncoder.encode(sticker.getString("file_id"), "UTF-8")).getJSONObject("result")
-                        val path = info.getString("file_path")
-                        val temp = File.createTempFile("sticker-${i}-", ".bin", cacheDir)
+                // تنزيل حتى 5 ملصقات بالتوازي، وإرسال كل ملصق للتحويل فور اكتمال تنزيله.
+                for (i in 0 until total) {
+                    downloadCompletions.submit<DownloadResult> {
+                        var temp: File? = null
                         try {
-                            val c = URL("https://api.telegram.org/file/bot$encodedToken/$path").openConnection() as HttpURLConnection
+                            val sticker = stickers.getJSONObject(i)
+                            val uniqueId = sticker.optString("file_unique_id", "sticker_${i + 1}")
+                            val info = requestJson("https://api.telegram.org/bot$encodedToken/getFile?file_id=" +
+                                java.net.URLEncoder.encode(sticker.getString("file_id"), "UTF-8")).getJSONObject("result")
+                            val remotePath = info.getString("file_path")
+                            temp = File.createTempFile("sticker-${i}-", ".bin", cacheDir)
+                            temporaryFiles.add(temp)
+                            val c = URL("https://api.telegram.org/file/bot$encodedToken/$remotePath").openConnection() as HttpURLConnection
                             try {
-                                c.connectTimeout = 15000; c.readTimeout = 60000
+                                c.connectTimeout = 15000
+                                c.readTimeout = 60000
                                 if (c.responseCode !in 200..299) throw IllegalStateException("فشل تنزيل الملصق ${i + 1}")
                                 c.inputStream.use { input -> temp.outputStream().use { output -> input.copyTo(output) } }
                             } finally { c.disconnect() }
-                            val done = downloadCompleted.incrementAndGet()
-                            progress(id, (done * 45 / stickers.length()).coerceAtLeast(1),
-                                "سجل التحميل: الملصق ${i + 1}/${stickers.length()} — $uniqueId — اكتمل (نجح $done، فشل 0)")
-                            Downloaded(i, uniqueId, path, temp)
+                            DownloadResult(Downloaded(i, uniqueId, remotePath, temp), null)
                         } catch (e: Exception) {
-                            temp.delete()
-                            throw e
+                            try { temp?.delete() } catch (_: Exception) {}
+                            DownloadResult(null, e.message ?: "فشل تنزيل الملصق ${i + 1}")
                         }
                     }
                 }
-                // نجمع النتائج بعد انتهاء المهام؛ لا يبدأ التحويل قبل اكتمال تنزيل الجميع.
-                downloadFutures.forEach { future -> downloaded.add(future.get()) }
-            } catch (e: Exception) {
-                downloaded.forEach { it.temp.delete() }
-                throw e
+
+                var downloadsDone = 0
+                var downloadsFailed = 0
+                var conversionsDone = 0
+                var conversionsFailed = 0
+
+                repeat(total) {
+                    val result = downloadCompletions.take().get()
+                    downloadsDone++
+                    val item = result.item
+                    if (item == null) {
+                        downloadsFailed++
+                        progress(id, (downloadsDone * 45 / total).coerceAtLeast(1),
+                            "سجل التحميل: الملصق — فشل (نجح ${downloadsDone - downloadsFailed}، فشل $downloadsFailed)")
+                    } else {
+                        progress(id, (downloadsDone * 45 / total).coerceAtLeast(1),
+                            "سجل التحميل: الملصق ${item.index + 1}/$total — ${item.uniqueId} — اكتمل (نجح ${downloadsDone - downloadsFailed}، فشل $downloadsFailed)")
+
+                        // التحويل له طابور مستقل وحد أقصى 5 مهام، ولا ينتظر بقية التنزيلات.
+                        convertCompletions.submit<ConvertResult> {
+                            try {
+                                val bytes = item.temp.readBytes()
+                                val jsonText = when {
+                                    item.path.endsWith(".tgs", true) ->
+                                        GZIPInputStream(ByteArrayInputStream(bytes)).bufferedReader(Charsets.UTF_8).use { it.readText() }
+                                    item.path.endsWith(".webp", true) -> makeWebpLottieJson(bytes, item.uniqueId)
+                                    item.path.endsWith(".webm", true) -> makeVideoLottieJson(bytes, item.uniqueId)
+                                    else -> throw IllegalStateException("صيغة الملصق غير مدعومة: ${item.path.substringAfterLast('.', "unknown")}")
+                                }
+                                val animation = JSONObject(jsonText)
+                                if (!animation.has("layers") || !animation.has("fr") || !animation.has("ip") || !animation.has("op"))
+                                    throw IllegalStateException("الملصق ${item.index + 1} لم ينتج Lottie JSON صالحاً")
+                                val outputName = item.uniqueId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"
+                                synchronized(packFolder) { writeUnique(packFolder, outputName, jsonText) }
+                                ConvertResult(item, null)
+                            } catch (e: Exception) {
+                                ConvertResult(item, e.message ?: "فشل تحويل الملصق")
+                            } finally {
+                                try { item.temp.delete() } catch (_: Exception) {}
+                            }
+                        }
+                        conversionSubmitted++
+                    }
+                }
+
+                // ننتظر نتائج التحويل التي بدأت بالفعل، مع استمرار عزل فشل كل ملصق.
+                repeat(conversionSubmitted) {
+                    val result = convertCompletions.take().get()
+                    if (result.error == null) conversionsDone++ else conversionsFailed++
+                    progress(id, 50 + ((conversionsDone + conversionsFailed) * 49 / total),
+                        "سجل التحويل: الملصق ${result.item.index + 1}/$total — ${result.item.uniqueId} — ${if (result.error == null) "اكتمل" else "فشل"} (نجح $conversionsDone، فشل $conversionsFailed)")
+                }
+
+                if (conversionsDone == 0) throw IllegalStateException("فشل تحويل جميع ملصقات الحزمة")
+                progress(id, 100, "اكتمل التحويل والحفظ داخل مجلد $safePackName")
+                success(id, JSONObject().put("count", conversionsDone).put("failed", conversionsFailed + downloadsFailed)
+                    .put("total", total).put("packName", packName))
             } finally {
                 downloadExecutor.shutdownNow()
-            }
-            progress(id, 48, "اكتمل تنزيل الحزمة؛ بدء التحويل...")
-            val executor = Executors.newFixedThreadPool(3)
-            try {
-                val futures = downloaded.map { item ->
-                    executor.submit<Boolean> {
-                        val bytes = item.temp.readBytes()
-                        val jsonText = when {
-                            item.path.endsWith(".tgs", true) ->
-                                GZIPInputStream(ByteArrayInputStream(bytes)).bufferedReader(Charsets.UTF_8).use { it.readText() }
-                            item.path.endsWith(".webp", true) -> makeWebpLottieJson(bytes, item.uniqueId)
-                            item.path.endsWith(".webm", true) -> makeVideoLottieJson(bytes, item.uniqueId)
-                            else -> throw IllegalStateException("صيغة الملصق غير مدعومة: ${item.path.substringAfterLast('.', "unknown")}")
-                        }
-                        val animation = JSONObject(jsonText)
-                        if (!animation.has("layers") || !animation.has("fr") || !animation.has("ip") || !animation.has("op"))
-                            throw IllegalStateException("الملصق ${item.index + 1} لم ينتج Lottie JSON صالحاً")
-                        val outputName = item.uniqueId.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".json"
-                        synchronized(packFolder) { writeUnique(packFolder, outputName, jsonText) }
-                        true
-                    }
-                }
-                var completed = 0
-                var failed = 0
-                futures.forEachIndexed { index, future ->
-                    val item = downloaded[index]
-                    val outcome = try { future.get(); completed++; "اكتمل" } catch (_: Exception) { failed++; "فشل" }
-                    progress(id, 50 + ((index + 1) * 49 / futures.size),
-                        "سجل التحويل: الملصق ${item.index + 1}/${futures.size} — ${item.uniqueId} — $outcome (نجح $completed، فشل $failed)")
-                }
-                if (completed == 0) throw IllegalStateException("فشل تحويل جميع ملصقات الحزمة")
-                progress(id, 100, "اكتمل التحويل والحفظ داخل مجلد $safePackName")
-                success(id, JSONObject().put("count", completed).put("failed", failed)
-                    .put("total", stickers.length()).put("packName", packName))
-            } finally {
-                executor.shutdownNow()
-                downloaded.forEach { try { it.temp.delete() } catch (_: Exception) {} }
+                convertExecutor.shutdownNow()
+                temporaryFiles.forEach { try { it.delete() } catch (_: Exception) {} }
             }
         } catch (e: Exception) {
             fail(id, e.message ?: "تعذر تنزيل حزمة تيليجرام")
