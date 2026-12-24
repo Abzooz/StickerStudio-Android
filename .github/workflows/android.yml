@@ -27,8 +27,28 @@ jobs:
         uses: android-actions/setup-android@v4
       - name: Install Android platform and build tools
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
-      - name: Build debug and optimized release APKs
+      - name: Prepare release signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "Using configured release signing key."
+          else
+            echo "No permanent release key configured; using the temporary debug signing key so the release APK is installable."
+          fi
+      - name: Build debug and signed release APKs
         run: gradle --no-daemon assembleDebug assembleRelease
+      - name: Verify release APK signature
+        run: |
+          apksigner verify --verbose app/build/outputs/apk/release/app-release.apk
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
@@ -39,5 +59,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: StickerStudio-release-apk
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
