@@ -333,13 +333,22 @@ class MainActivity : ComponentActivity() {
         }
         container.addView(pathText)
 
+        val emptyView = TextView(this).apply {
+            text = "لا توجد مجلدات أو ملفات JSON هنا"
+            gravity = Gravity.CENTER
+            setTextColor(Color.GRAY)
+        }
         val listView = ListView(this).apply {
             dividerHeight = dp(1)
             isFastScrollEnabled = true
         }
+        container.addView(emptyView, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
         container.addView(listView, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
+        listView.emptyView = emptyView
 
         val chooseButton = Button(this).apply { text = "اختيار هذا المجلد" }
         container.addView(chooseButton, LinearLayout.LayoutParams(
@@ -394,13 +403,7 @@ class MainActivity : ComponentActivity() {
                 if (item.isDirectory) "📁  $name" else "📄  $name"
             }
             listView.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, labels)
-            listView.emptyView = TextView(this).apply {
-                text = "لا توجد مجلدات أو ملفات JSON هنا"
-                gravity = Gravity.CENTER
-                setTextColor(Color.GRAY)
-            }
-            chooseButton.isEnabled = visibleEntries.any { it.isFile && (it.name ?: "").endsWith(".json", true) } ||
-                current.listFiles().any { it.isDirectory }
+            chooseButton.isEnabled = true
         }
         upButton.setOnClickListener {
             if (stack.size > 1) {
