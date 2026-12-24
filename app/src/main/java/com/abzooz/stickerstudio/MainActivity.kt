@@ -351,7 +351,7 @@ class MainActivity : ComponentActivity() {
             textSize = 30f
             gravity = Gravity.CENTER
             setTextColor(textMain)
-            background = rounded(surfaceAlt, 16)
+            this.background = rounded(surfaceAlt, 16)
             isClickable = true
             isFocusable = true
         }
@@ -363,7 +363,7 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = rounded(surface, 14)
+            this.background = rounded(surface, 14)
         }
         val pathIcon = TextView(this).apply {
             text = "⌂"
@@ -392,7 +392,7 @@ class MainActivity : ComponentActivity() {
         container.addView(sectionLabel)
 
         val listFrame = android.widget.FrameLayout(this).apply {
-            background = rounded(surface, 18)
+            this.background = rounded(surface, 18)
             clipToOutline = true
         }
         val emptyView = TextView(this).apply {
@@ -427,7 +427,7 @@ class MainActivity : ComponentActivity() {
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            background = rounded(accent, 18)
+            this.background = rounded(accent, 18)
             isClickable = true
             isFocusable = true
         }
@@ -487,7 +487,7 @@ class MainActivity : ComponentActivity() {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         setPadding(dp(12), dp(8), dp(12), dp(8))
-                        background = rounded(surfaceAlt, 13)
+                        this.background = rounded(surfaceAlt, 13)
                     }
                     row.removeAllViews()
                     val icon = TextView(this@MainActivity).apply {
@@ -1012,7 +1012,7 @@ class MainActivity : ComponentActivity() {
             try {
                 // تنزيل حتى 5 ملصقات بالتوازي، وإرسال كل ملصق للتحويل فور اكتمال تنزيله.
                 for (i in 0 until total) {
-                    downloadCompletions.submit<DownloadResult> {
+                    downloadCompletions.submit(java.util.concurrent.Callable<DownloadResult> {
                         var temp: File? = null
                         try {
                             val sticker = stickers.getJSONObject(i)
@@ -1034,7 +1034,7 @@ class MainActivity : ComponentActivity() {
                         } catch (e: Exception) {
                             try { temp?.delete() } catch (_: Exception) {}
                             DownloadResult(null, e.message ?: "فشل تنزيل الملصق ${i + 1}")
-                        }
+                        })
                     }
                 }
 
@@ -1056,7 +1056,7 @@ class MainActivity : ComponentActivity() {
                             "سجل التحميل: الملصق ${item.index + 1}/$total — ${item.uniqueId} — اكتمل (نجح ${downloadsDone - downloadsFailed}، فشل $downloadsFailed)")
 
                         // التحويل له طابور مستقل وحد أقصى 5 مهام، ولا ينتظر بقية التنزيلات.
-                        convertCompletions.submit<ConvertResult> {
+                        convertCompletions.submit(java.util.concurrent.Callable<ConvertResult> {
                             try {
                                 val bytes = item.temp.readBytes()
                                 val jsonText = when {
@@ -1077,7 +1077,7 @@ class MainActivity : ComponentActivity() {
                             } finally {
                                 try { item.temp.delete() } catch (_: Exception) {}
                             }
-                        }
+                        })
                         conversionSubmitted++
                     }
                 }
