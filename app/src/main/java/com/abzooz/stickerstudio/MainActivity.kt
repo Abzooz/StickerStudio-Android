@@ -1135,7 +1135,7 @@ class MainActivity : ComponentActivity() {
                 .getJSONObject("result").optJSONArray("stickers") ?: JSONArray()
             if (stickers.length() == 0) throw IllegalStateException("حزمة الملصقات فارغة")
             data class OriginalItem(val index: Int, val name: String, val file: File)
-            val executor = Executors.newFixedThreadPool(3)
+            val executor = Executors.newFixedThreadPool(5)
             val futures = (0 until stickers.length()).map { index ->
                 executor.submit<OriginalItem> {
                     val sticker = stickers.getJSONObject(index)
