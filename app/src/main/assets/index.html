@@ -397,6 +397,45 @@ body{
 }
 @media(max-width:360px){.home-row{gap:9px}.home-row .big-btn{font-size:13.5px;padding-inline:7px}}
 
+
+/* ===== أزرار الصفحة الرئيسية: شكل بقعة متدرّجة ===== */
+#downloadBtn,#convertBtn,#galleryOpenBtn,
+#openFolderBtn,#lastFolderBtn,#favOpenBtn,#stickerFavOpenBtn,
+#downloadOriginalBtn,#downloadJsonBtn{
+  color:#fff !important;
+  background:linear-gradient(112deg,#B45BFF 0%,#742BFF 38%,#3438F4 68%,#438DFF 100%) !important;
+  border:0 !important;
+  border-radius:0 !important;
+  clip-path:polygon(5% 31%,14% 18%,27% 23%,34% 8%,45% 22%,61% 13%,75% 18%,84% 31%,98% 39%,91% 52%,98% 66%,82% 76%,76% 93%,60% 84%,48% 98%,38% 83%,22% 92%,17% 76%,3% 69%,10% 53%);
+  box-shadow:0 0 13px rgba(145,72,255,.52),0 0 26px rgba(64,89,255,.28) !important;
+  filter:drop-shadow(0 5px 8px rgba(92,50,255,.32));
+  transition:filter .18s ease,transform .18s ease;
+}
+#downloadBtn:hover,#convertBtn:hover,#galleryOpenBtn:hover,
+#openFolderBtn:hover,#lastFolderBtn:hover,#favOpenBtn:hover,#stickerFavOpenBtn:hover,
+#downloadOriginalBtn:hover,#downloadJsonBtn:hover{
+  filter:brightness(1.12) drop-shadow(0 6px 11px rgba(115,66,255,.48));
+}
+#downloadBtn:active,#convertBtn:active,#galleryOpenBtn:active,
+#openFolderBtn:active,#lastFolderBtn:active,#favOpenBtn:active,#stickerFavOpenBtn:active,
+#downloadOriginalBtn:active,#downloadJsonBtn:active{
+  transform:scale(.97);
+}
+#downloadBtn svg,#convertBtn svg,#galleryOpenBtn svg,
+#openFolderBtn svg,#lastFolderBtn svg,#favOpenBtn svg,#stickerFavOpenBtn svg{
+  color:#fff !important;
+}
+#downloadBtn,#openFolderBtn{min-height:66px;}
+#downloadChoiceView{min-height:100dvh;}
+#downloadChoiceView .download-choice-actions{
+  flex:1 0 auto; min-height:calc(100dvh - 86px);
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:18px; padding:18px;
+}
+#downloadOriginalBtn,#downloadJsonBtn{
+  width:min(252px,78vw); height:66px; flex:0 0 auto;
+  font-size:18px;
+}
 </style>
 </head>
 <body>
@@ -465,7 +504,7 @@ body{
 remove browser screen<!-- ===== اختيار نوع التحميل ===== -->
 <main id="downloadChoiceView" class="folder-view" hidden>
   <div class="bar"><button type="button" class="icon-btn" id="downloadChoiceBackBtn" aria-label="رجوع">←</button><div class="info-text"><div class="info-name">اختر نوع التحميل</div></div></div>
-  <div style="display:flex;flex-direction:column;gap:12px;padding:18px">
+  <div class="download-choice-actions">
     <button type="button" class="big-btn" id="downloadOriginalBtn" style="min-height:64px">تحميل الأصل</button>
     <button type="button" class="big-btn" id="downloadJsonBtn" style="min-height:64px">تحميل JSON</button>
   </div>
