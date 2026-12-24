@@ -335,6 +335,68 @@
     background:linear-gradient(135deg,#5749D4,#7968F0);
   }
 
+
+/* ===== FUTURISTIC UI: home buttons use organic shape #79 ===== */
+:root{
+ --bg:#080B20;--surface:#111632;--surface-raised:#171E42;--surface-deep:#090F28;
+ --input-bg:#0C1330;--ink:#F5F3FF;--muted:#A8A9D0;--line:#39336D;
+ --accent:#8A62FF;--accent-dark:#55CFFF;--accent-soft:#211C4D;
+ --shadow:0 12px 32px rgba(0,0,0,.48),0 0 18px rgba(111,78,255,.10);
+}
+body{
+ background:radial-gradient(ellipse at 50% -12%,rgba(94,58,202,.24),transparent 48%),
+ radial-gradient(ellipse at 100% 55%,rgba(0,174,255,.09),transparent 42%),var(--bg);
+}
+.start-view{
+ background:radial-gradient(ellipse at 50% 42%,rgba(91,62,191,.19),transparent 55%),
+ linear-gradient(145deg,#080B20 0%,#10112D 55%,#08172C 100%);
+}
+.home-group{gap:18px;width:min(360px,90vw)}
+.home-group .big-btn,.big-btn.home-top-btn{
+ position:relative;isolation:isolate;overflow:visible;color:#fff;background:#6246D8;
+ border:1px solid #A18BFF;border-radius:42% 58% 48% 52% / 48% 42% 58% 52%;
+ box-shadow:0 0 0 3px rgba(120,91,255,.12),0 8px 24px rgba(65,42,170,.35),
+ inset 0 1px 0 rgba(255,255,255,.28),0 0 20px rgba(119,87,255,.34);
+ background-image:linear-gradient(125deg,#6246D8 0%,#6246D8 100%);
+ transition:transform .18s ease,box-shadow .18s ease,filter .18s ease;
+}
+.home-group .big-btn::after{
+ content:"";position:absolute;inset:5px;border:1px solid rgba(210,199,255,.24);
+ border-radius:inherit;pointer-events:none;z-index:-1;
+}
+.big-btn.home-top-btn{width:min(270px,80vw);height:68px;font-size:19px}
+.home-row{gap:14px}
+.home-row .big-btn{min-height:64px;padding:8px 12px;font-size:15px}
+.home-group .big-btn svg{color:#E6DEFF}
+.home-group .big-btn:hover,.big-btn.home-top-btn:hover{
+ background-image:linear-gradient(125deg,#6246D8 0%,#6246D8 100%);
+ filter:brightness(1.13);transform:translateY(-2px);
+ box-shadow:0 0 0 4px rgba(120,91,255,.16),0 12px 30px rgba(65,42,170,.46),0 0 27px rgba(119,87,255,.48);
+}
+.home-group .big-btn:active,.big-btn.home-top-btn:active{transform:scale(.97)}
+.big-btn,.icon-btn,.mini-btn.ghost,.chip-btn,.confirm-no,.queue-toggle{
+ border-color:#464078;box-shadow:inset 0 1px 0 rgba(255,255,255,.055),0 4px 14px rgba(0,0,0,.18);
+}
+.bar,.fav-panel,.modal-card,.editor-tabs,.row-item,.queue-item,.download-log{box-shadow:var(--shadow)}
+.bar,.fav-panel,.modal-card,.editor-tabs{
+ border-color:#39366A;background:linear-gradient(145deg,rgba(23,28,62,.96),rgba(13,20,46,.97));
+}
+.icon-btn{border-radius:14px}
+.search-input,.setting-num,.txt-input,.num-input,.download-input,.modal-card input{
+ border-color:#39366A;border-radius:13px;
+}
+.progress-ring{filter:drop-shadow(0 0 8px rgba(138,98,255,.28))}
+.toast{box-shadow:0 12px 36px rgba(0,0,0,.45),0 0 18px rgba(138,98,255,.16)}
+#globalSettingsBtn{background:#6246D8;border-color:#A18BFF;box-shadow:0 0 20px rgba(119,87,255,.36)}
+@media(prefers-reduced-motion:no-preference){
+ .home-group .big-btn{animation:homeGlow 4.5s ease-in-out infinite}
+ .home-group .big-btn:nth-child(1){animation-delay:0s}
+ .home-row .big-btn:nth-child(1){animation-delay:.45s}
+ .home-row .big-btn:nth-child(2){animation-delay:.9s}
+ @keyframes homeGlow{0%,100%{filter:brightness(1)}50%{filter:brightness(1.08)}}
+}
+@media(max-width:360px){.home-row{gap:9px}.home-row .big-btn{font-size:13.5px;padding-inline:7px}}
+
 </style>
 </head>
 <body>
