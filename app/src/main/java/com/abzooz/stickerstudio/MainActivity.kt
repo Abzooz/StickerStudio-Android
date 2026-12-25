@@ -195,7 +195,12 @@ class MainActivity : ComponentActivity() {
             web.restoreState(savedInstanceState)
         }
         onBackPressedDispatcher.addCallback(this) {
-            if (::web.isInitialized && web.canGoBack()) web.goBack() else finish()
+            if (::web.isInitialized) {
+                web.evaluateJavascript("(function(){if(typeof goBack==='function'){goBack();return true;}return false;})()") { handled ->
+                    if (handled != "true" && web.canGoBack()) web.goBack()
+                    else if (handled != "true") finish()
+                }
+            } else finish()
         }
     }
 
@@ -298,7 +303,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                "pickSaveFolder", "copyToFolder", "moveToFolder", "writeToFolderPicker" -> {
+                "pickFolder", "pickSaveFolder", "copyToFolder", "moveToFolder", "writeToFolderPicker" -> {
                     runOnUiThread {
                         if (pending != null) {
                             fail(callbackId, "هناك عملية اختيار مجلد قيد التنفيذ")
