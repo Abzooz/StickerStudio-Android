@@ -1,6 +1,5 @@
 package com.abzooz.stickerstudio
 
-import android.app.Dialog
 import android.content.ClipData
 import android.content.Intent
 import android.graphics.Bitmap
@@ -9,24 +8,12 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.media.MediaMetadataRetriever
 import android.util.Base64
-import android.graphics.Color
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.view.Window
-import android.view.WindowManager
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ListView
-import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -108,9 +95,10 @@ class MainActivity : ComponentActivity() {
                     "pickFolder" -> {
                         val root = DocumentFile.fromTreeUri(this, uri)
                             ?: throw IllegalStateException("تعذر فتح المجلد")
-                        getSharedPreferences("file_browser", MODE_PRIVATE)
-                            .edit().putString("root_uri", uri.toString()).apply()
-                        runOnUiThread { showNativeFileBrowser(root, uri, request.id) }
+                        success(request.id, JSONObject()
+                            .put("uri", uri.toString())
+                            .put("name", root.name ?: "مجلد")
+                            .put("files", listJson(root)))
                     }
                     "pickSaveFolder" -> {
                         val root = DocumentFile.fromTreeUri(this, uri)
@@ -207,13 +195,7 @@ class MainActivity : ComponentActivity() {
             web.restoreState(savedInstanceState)
         }
         onBackPressedDispatcher.addCallback(this) {
-            if (::web.isInitialized) {
-                web.evaluateJavascript("(function(){return !!(window.__nativeBrowserGoUp&&window.__nativeBrowserGoUp());})()") { value ->
-                    if (value != "true") {
-                        if (web.canGoBack()) web.goBack() else finish()
-                    }
-                }
-            } else finish()
+            if (::web.isInitialized && web.canGoBack()) web.goBack() else finish()
         }
     }
 
@@ -298,269 +280,6 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun showNativeFileBrowser(root: DocumentFile, rootUri: Uri, callbackId: Int) {
-        val dialog = Dialog(this)
-        val density = resources.displayMetrics.density
-        fun dp(value: Int) = (value * density + 0.5f).toInt()
-        fun rounded(color: Int, radius: Int, stroke: Int? = null): android.graphics.drawable.GradientDrawable =
-            android.graphics.drawable.GradientDrawable().apply {
-                setColor(color)
-                cornerRadius = dp(radius).toFloat()
-                if (stroke != null) setStroke(dp(1), stroke)
-            }
-        val background = Color.rgb(15, 20, 42)
-        val surface = Color.rgb(27, 34, 63)
-        val surfaceAlt = Color.rgb(35, 43, 76)
-        val accent = Color.rgb(139, 103, 255)
-        val textMain = Color.rgb(246, 247, 255)
-        val textMuted = Color.rgb(164, 174, 205)
-        val stack = arrayListOf(root)
-        val pathNames = arrayListOf<String>()
-
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(18), dp(18), dp(16))
-            setBackgroundColor(background)
-        }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val headingColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val eyebrow = TextView(this).apply {
-            text = "STICKER STUDIO"
-            textSize = 10f
-            letterSpacing = 0.16f
-            setTextColor(accent)
-            setTypeface(typeface, Typeface.BOLD)
-        }
-        val title = TextView(this).apply {
-            text = "متصفح الملفات"
-            textSize = 22f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(textMain)
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        headingColumn.addView(eyebrow)
-        headingColumn.addView(title)
-        val upButton = TextView(this).apply {
-            text = "‹"
-            textSize = 30f
-            gravity = Gravity.CENTER
-            setTextColor(textMain)
-            this.background = rounded(surfaceAlt, 16)
-            isClickable = true
-            isFocusable = true
-        }
-        header.addView(headingColumn, LinearLayout.LayoutParams(0, dp(58), 1f))
-        header.addView(upButton, LinearLayout.LayoutParams(dp(48), dp(48)))
-        container.addView(header)
-
-        val pathCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            this.background = rounded(surface, 14)
-        }
-        val pathIcon = TextView(this).apply {
-            text = "⌂"
-            textSize = 20f
-            setTextColor(accent)
-            gravity = Gravity.CENTER
-        }
-        val pathText = TextView(this).apply {
-            textSize = 12f
-            setTextColor(textMuted)
-            maxLines = 2
-        }
-        pathCard.addView(pathIcon, LinearLayout.LayoutParams(dp(30), dp(30)))
-        pathCard.addView(pathText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val pathParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        pathParams.topMargin = dp(18)
-        container.addView(pathCard, pathParams)
-
-        val sectionLabel = TextView(this).apply {
-            text = "المجلدات والملفات"
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(textMain)
-            setPadding(dp(3), dp(20), dp(3), dp(10))
-        }
-        container.addView(sectionLabel)
-
-        val listFrame = android.widget.FrameLayout(this).apply {
-            this.background = rounded(surface, 18)
-            clipToOutline = true
-        }
-        val emptyView = TextView(this).apply {
-            text = "هذا المجلد فارغ حالياً"
-            textSize = 14f
-            gravity = Gravity.CENTER
-            setTextColor(textMuted)
-        }
-        val listView = ListView(this).apply {
-            dividerHeight = dp(1)
-            divider = android.graphics.drawable.ColorDrawable(Color.rgb(48, 56, 88))
-            isFastScrollEnabled = true
-            cacheColorHint = Color.TRANSPARENT
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            clipToPadding = false
-            selector = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
-        }
-        listFrame.addView(listView, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        listFrame.addView(emptyView, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        listView.emptyView = emptyView
-        container.addView(listFrame, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
-
-        val chooseButton = TextView(this).apply {
-            text = "اختيار هذا المجلد"
-            textSize = 15f
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            this.background = rounded(accent, 18)
-            isClickable = true
-            isFocusable = true
-        }
-        val buttonParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(56))
-        buttonParams.topMargin = dp(16)
-        container.addView(chooseButton, buttonParams)
-
-        dialog.setContentView(container)
-        dialog.setCancelable(true)
-        dialog.setOnCancelListener { fail(callbackId, "cancelled") }
-        dialog.window?.apply {
-            setBackgroundDrawableResource(android.R.color.transparent)
-            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
-
-        var visibleEntries = emptyList<DocumentFile>()
-        fun finishWith(folder: DocumentFile, files: JSONArray) {
-            val result = JSONObject()
-                .put("uri", rootUri.toString())
-                .put("name", folder.name ?: root.name ?: "مجلد")
-                .put("files", files)
-            dialog.dismiss()
-            success(callbackId, result)
-        }
-        fun collectJson(folder: DocumentFile, prefix: String, out: JSONArray) {
-            folder.listFiles().forEach { child ->
-                val name = child.name ?: return@forEach
-                if (child.isDirectory) {
-                    val next = if (prefix.isEmpty()) name else "$prefix/$name"
-                    collectJson(child, next, out)
-                } else if (name.endsWith(".json", ignoreCase = true)) {
-                    val relative = if (prefix.isEmpty()) name else "$prefix/$name"
-                    out.put(JSONObject()
-                        .put("uri", child.uri.toString())
-                        .put("name", name)
-                        .put("relPath", relative)
-                        .put("size", child.length())
-                        .put("modified", child.lastModified()))
-                }
-            }
-        }
-        fun render() {
-            val current = stack.last()
-            title.text = current.name ?: "مجلد"
-            pathText.text = if (pathNames.isEmpty()) root.name ?: "المجلد الرئيسي"
-                else (listOf(root.name ?: "المجلد") + pathNames).joinToString("  ›  ")
-            upButton.isEnabled = stack.size > 1
-            upButton.alpha = if (upButton.isEnabled) 1f else 0.35f
-            visibleEntries = current.listFiles()
-                .filter { it.isDirectory || (it.isFile && (it.name ?: "").endsWith(".json", true)) }
-                .sortedWith(compareBy<DocumentFile>({ !it.isDirectory }, { (it.name ?: "").lowercase() }))
-            listView.adapter = object : ArrayAdapter<DocumentFile>(this, 0, visibleEntries) {
-                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                    val item = getItem(position) ?: return TextView(this@MainActivity)
-                    val row = (convertView as? LinearLayout) ?: LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(12), dp(8), dp(12), dp(8))
-                        this.background = rounded(surfaceAlt, 13)
-                    }
-                    row.removeAllViews()
-                    val icon = TextView(this@MainActivity).apply {
-                        text = if (item.isDirectory) "▰" else "▤"
-                        textSize = 22f
-                        gravity = Gravity.CENTER
-                        setTextColor(if (item.isDirectory) accent else Color.rgb(119, 190, 255))
-                    }
-                    val name = TextView(this@MainActivity).apply {
-                        text = item.name ?: "عنصر"
-                        textSize = 14f
-                        setTextColor(textMain)
-                        maxLines = 1
-                        ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
-                    }
-                    val kind = TextView(this@MainActivity).apply {
-                        text = if (item.isDirectory) "مجلد" else "JSON"
-                        textSize = 10f
-                        setTextColor(textMuted)
-                    }
-                    val labels = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        addView(name)
-                        addView(kind)
-                    }
-                    row.addView(icon, LinearLayout.LayoutParams(dp(38), dp(44)))
-                    row.addView(labels, LinearLayout.LayoutParams(0, dp(48), 1f))
-                    val arrow = TextView(this@MainActivity).apply {
-                        text = "›"
-                        textSize = 22f
-                        setTextColor(textMuted)
-                        gravity = Gravity.CENTER
-                    }
-                    row.addView(arrow, LinearLayout.LayoutParams(dp(24), dp(44)))
-                    return row
-                }
-            }
-        }
-        upButton.setOnClickListener {
-            if (stack.size > 1) {
-                stack.removeAt(stack.lastIndex)
-                if (pathNames.isNotEmpty()) pathNames.removeAt(pathNames.lastIndex)
-                render()
-            }
-        }
-        listView.setOnItemClickListener { _, _, position, _ ->
-            val selected = visibleEntries.getOrNull(position) ?: return@setOnItemClickListener
-            if (selected.isDirectory) {
-                stack.add(selected)
-                pathNames.add(selected.name ?: "مجلد")
-                render()
-            } else {
-                val fileName = selected.name ?: "sticker.json"
-                val relPath = (pathNames + fileName).joinToString("/")
-                val files = JSONArray().put(JSONObject()
-                    .put("uri", selected.uri.toString())
-                    .put("name", fileName)
-                    .put("relPath", relPath)
-                    .put("size", selected.length())
-                    .put("modified", selected.lastModified()))
-                finishWith(stack.last(), files)
-            }
-        }
-        chooseButton.setOnClickListener {
-            val files = JSONArray()
-            collectJson(stack.last(), "", files)
-            finishWith(stack.last(), files)
-        }
-        render()
-        dialog.show()
-        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-    }
     inner class NativeBridge {
         @JavascriptInterface
         fun call(method: String, callbackId: Int, argsText: String) {
@@ -575,29 +294,6 @@ class MainActivity : ComponentActivity() {
                             catch (e: Exception) {
                                 pending = null
                                 fail(callbackId, e.message ?: "تعذر فتح منتقي ملفات TGS")
-                            }
-                        }
-                    }
-                }
-                "pickFolder" -> {
-                    runOnUiThread {
-                        if (pending != null) {
-                            fail(callbackId, "هناك عملية اختيار مجلد قيد التنفيذ")
-                        } else {
-                            val saved = getSharedPreferences("file_browser", MODE_PRIVATE)
-                                .getString("root_uri", null)
-                            val savedRoot = try {
-                                saved?.let { DocumentFile.fromTreeUri(this@MainActivity, Uri.parse(it)) }
-                            } catch (_: Exception) { null }
-                            if (savedRoot != null && savedRoot.exists() && savedRoot.isDirectory) {
-                                showNativeFileBrowser(savedRoot, Uri.parse(saved!!), callbackId)
-                            } else {
-                                pending = Pending(method, callbackId, args)
-                                try { treePicker.launch(null) }
-                                catch (e: Exception) {
-                                    pending = null
-                                    fail(callbackId, e.message ?: "تعذر اختيار مجلد البداية")
-                                }
                             }
                         }
                     }
