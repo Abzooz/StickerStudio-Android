@@ -10,8 +10,8 @@ android {
         applicationId = "com.abzooz.stickerstudio"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0-native"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -25,19 +25,17 @@ android {
             val keystorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
             val keyAliasValue = System.getenv("ANDROID_KEY_ALIAS")
             val keyPasswordValue = System.getenv("ANDROID_KEY_PASSWORD")
-            if (keystorePath.isNullOrBlank() ||
-                keystorePassword.isNullOrBlank() ||
-                keyAliasValue.isNullOrBlank() ||
-                keyPasswordValue.isNullOrBlank()
+            if (!keystorePath.isNullOrBlank() &&
+                !keystorePassword.isNullOrBlank() &&
+                !keyAliasValue.isNullOrBlank() &&
+                !keyPasswordValue.isNullOrBlank()
             ) {
-                throw GradleException("Release signing credentials are missing")
+                storeFile = file(keystorePath)
+                storeType = "PKCS12"
+                storePassword = keystorePassword
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
             }
-
-            storeFile = file(keystorePath)
-            storeType = "PKCS12"
-            storePassword = keystorePassword
-            keyAlias = keyAliasValue
-            keyPassword = keyPasswordValue
         }
     }
     buildTypes {
@@ -60,7 +58,6 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.documentfile:documentfile:1.0.1")
-    implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("com.airbnb.android:lottie:6.6.2")
     implementation("com.aureusapps.android:webp-android:1.1.2")
