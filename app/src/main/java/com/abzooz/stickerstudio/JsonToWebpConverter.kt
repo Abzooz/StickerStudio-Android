@@ -10,19 +10,69 @@ import android.os.Build
 import androidx.documentfile.provider.DocumentFile
 import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieDrawable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.GZIPInputStream
 import kotlin.math.roundToInt
 
 object JsonToWebpConverter {
 
-    /**
-     * يحوّل ملف Lottie JSON (أو TGS) إلى ملف WebP ثابت أو متحرك بشفافية كاملة
-     */
+    private val saveLock = Any()
+
+    fun prepareOutputSubFolder(context: Context, baseDest: String, subName: String): String {
+        val safeSub = subName.replace(Regex("[^A-Za-z0-9_\\-\\u0600-\\u06FF ]"), "_").ifBlank { "Converted_WebP" }
+        if (baseDest.startsWith("content://")) {
+            val root = DocumentFile.fromTreeUri(context, Uri.parse(baseDest))
+            val sub = root?.findFile(safeSub) ?: root?.createDirectory(safeSub)
+            if (sub != null) return sub.uri.toString()
+        }
+        return File(baseDest, safeSub).apply { mkdirs() }.absolutePath
+    }
+
+    suspend fun convertFolderToWebp(
+        context: Context,
+        items: List<StickerFileItem>,
+        destFolder: String,
+        outputSize: Int = 512,
+        quality: Int = 85,
+        fps: Int = 18,
+        onProgress: (done: Int, total: Int, okCount: Int, failCount: Int) -> Unit
+    ): Pair<Int, Int> = withContext(Dispatchers.Default) {
+        val total = items.size
+        val done = AtomicInteger(0)
+        val ok = AtomicInteger(0)
+        val fail = AtomicInteger(0)
+        val semaphore = Semaphore(4)
+
+        items.map { item ->
+            async {
+                semaphore.withPermit {
+                    try {
+                        convertStickerItemToWebp(context, item, destFolder, outputSize, quality, fps)
+                        ok.incrementAndGet()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Exception) {
+                        fail.incrementAndGet()
+                    } finally {
+                        onProgress(done.incrementAndGet(), total, ok.get(), fail.get())
+                    }
+                }
+            }
+        }.awaitAll()
+
+        ok.get() to fail.get()
+    }
+
     suspend fun convertUriToWebpAndSave(
         context: Context,
         uri: Uri,
@@ -42,17 +92,30 @@ object JsonToWebpConverter {
             String(rawBytes, Charsets.UTF_8)
         }
 
-        val webpBytes = renderLottieToWebp(
-            jsonText = jsonText,
-            size = outputSize,
-            quality = quality,
-            targetFps = fps,
-            onFrameProgress = onFrameProgress
-        )
-
+        val webpBytes = renderLottieToWebp(jsonText, outputSize, quality, fps, onFrameProgress)
         val baseName = displayName.substringBeforeLast('.', displayName)
         val savedName = saveWebpBytes(context, destFolder, "$baseName.webp", webpBytes)
             ?: throw IllegalStateException("تعذر حفظ ملف WebP")
+
+        savedName to webpBytes.size.toLong()
+    }
+
+    suspend fun convertStickerItemToWebp(
+        context: Context,
+        item: StickerFileItem,
+        destFolder: String,
+        outputSize: Int = 512,
+        quality: Int = 85,
+        fps: Int = 18,
+        onFrameProgress: (current: Int, total: Int) -> Unit = { _, _ -> }
+    ): Pair<String, Long> = withContext(Dispatchers.Default) {
+        val jsonText = FileOperations.readText(context, item)
+            ?: throw IllegalStateException("تعذرت قراءة ${item.name}")
+
+        val webpBytes = renderLottieToWebp(jsonText, outputSize, quality, fps, onFrameProgress)
+        val baseName = item.name.substringBeforeLast('.', item.name)
+        val savedName = saveWebpBytes(context, destFolder, "$baseName.webp", webpBytes)
+            ?: throw IllegalStateException("تعذر حفظ $baseName.webp")
 
         savedName to webpBytes.size.toLong()
     }
@@ -87,7 +150,6 @@ object JsonToWebpConverter {
         val canvas = Canvas(bitmap)
 
         try {
-            // ملصق ثابت (إطار واحد)
             if (lottieFrames <= 1.5f) {
                 onFrameProgress(1, 1)
                 canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
@@ -100,7 +162,6 @@ object JsonToWebpConverter {
                 return compressStillWebp(bitmap, quality)
             }
 
-            // ملصق متحرك: حساب عدد الإطارات ومدة كل إطار بدقة (حد أقصى 60 إطاراً لحجم ممتاز)
             val safeFps = targetFps.coerceIn(8, 30)
             val idealCount = ((durationMs * safeFps) / 1000L).toInt()
             val frameCount = idealCount.coerceIn(2, 60)
@@ -117,8 +178,7 @@ object JsonToWebpConverter {
                 drawable.draw(canvas)
                 canvas.restore()
 
-                val frameWebp = compressStillWebp(bitmap, quality)
-                encodedFrames.add(frameWebp to frameDurationMs)
+                encodedFrames.add(compressStillWebp(bitmap, quality) to frameDurationMs)
             }
 
             return muxAnimatedWebp(size, size, encodedFrames)
@@ -138,9 +198,6 @@ object JsonToWebpConverter {
         return out.toByteArray()
     }
 
-    /**
-     * دمج إطارات WebP الثابتة في حاوية WebP متحركة قياسية (RFC 9649: VP8X + ANIM + ANMF)
-     */
     private fun muxAnimatedWebp(width: Int, height: Int, frames: List<Pair<ByteArray, Int>>): ByteArray {
         var anyAlpha = false
         val parsed = frames.map { (bytes, dur) ->
@@ -151,33 +208,29 @@ object JsonToWebpConverter {
 
         val payload = ByteArrayOutputStream()
 
-        // VP8X chunk (10-byte payload)
         payload.write(byteArrayOf('V'.code.toByte(), 'P'.code.toByte(), '8'.code.toByte(), 'X'.code.toByte()))
         writeUInt32LE(payload, 10)
-        val vp8xFlags = 0x02 or (if (anyAlpha) 0x10 else 0x00) // Animation + Alpha
-        payload.write(vp8xFlags)
+        payload.write(0x02 or (if (anyAlpha) 0x10 else 0x00))
         payload.write(0); payload.write(0); payload.write(0)
         writeUInt24LE(payload, width - 1)
         writeUInt24LE(payload, height - 1)
 
-        // ANIM chunk (6-byte payload: transparent BGRA + infinite loop 0)
         payload.write(byteArrayOf('A'.code.toByte(), 'N'.code.toByte(), 'I'.code.toByte(), 'M'.code.toByte()))
         writeUInt32LE(payload, 6)
         payload.write(0); payload.write(0); payload.write(0); payload.write(0)
         writeUInt16LE(payload, 0)
 
-        // ANMF chunks
         for ((subChunks, durationMs) in parsed) {
             if (subChunks.isEmpty()) continue
             val chunkSize = 16 + subChunks.size
             payload.write(byteArrayOf('A'.code.toByte(), 'N'.code.toByte(), 'M'.code.toByte(), 'F'.code.toByte()))
             writeUInt32LE(payload, chunkSize)
-            writeUInt24LE(payload, 0) // Frame X / 2
-            writeUInt24LE(payload, 0) // Frame Y / 2
+            writeUInt24LE(payload, 0)
+            writeUInt24LE(payload, 0)
             writeUInt24LE(payload, width - 1)
             writeUInt24LE(payload, height - 1)
             writeUInt24LE(payload, durationMs.coerceAtLeast(10))
-            payload.write(0x03) // Dispose=1 (transparent), Blend=1 (overwrite)
+            payload.write(0x03)
             payload.write(subChunks)
             if ((chunkSize and 1) == 1) payload.write(0)
         }
@@ -212,21 +265,23 @@ object JsonToWebpConverter {
     }
 
     private fun saveWebpBytes(context: Context, destFolder: String, desiredName: String, bytes: ByteArray): String? {
-        return try {
-            if (destFolder.startsWith("content://")) {
-                val root = DocumentFile.fromTreeUri(context, Uri.parse(destFolder)) ?: return null
-                val unique = FileOperations.uniqueName(root.listFiles().mapNotNull { it.name }.toSet(), desiredName)
-                val doc = root.createFile("image/webp", unique) ?: return null
-                context.contentResolver.openOutputStream(doc.uri, "wt")?.use { it.write(bytes) }
-                unique
-            } else {
-                val dir = File(destFolder).apply { mkdirs() }
-                val unique = FileOperations.uniqueName((dir.list() ?: emptyArray()).toSet(), desiredName)
-                File(dir, unique).writeBytes(bytes)
-                unique
+        synchronized(saveLock) {
+            return try {
+                if (destFolder.startsWith("content://")) {
+                    val root = DocumentFile.fromTreeUri(context, Uri.parse(destFolder)) ?: return null
+                    val unique = FileOperations.uniqueName(root.listFiles().mapNotNull { it.name }.toSet(), desiredName)
+                    val doc = root.createFile("image/webp", unique) ?: return null
+                    context.contentResolver.openOutputStream(doc.uri, "wt")?.use { it.write(bytes) }
+                    unique
+                } else {
+                    val dir = File(destFolder).apply { mkdirs() }
+                    val unique = FileOperations.uniqueName((dir.list() ?: emptyArray()).toSet(), desiredName)
+                    File(dir, unique).writeBytes(bytes)
+                    unique
+                }
+            } catch (_: Exception) {
+                null
             }
-        } catch (_: Exception) {
-            null
         }
     }
 
