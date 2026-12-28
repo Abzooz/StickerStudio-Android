@@ -318,6 +318,78 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                         }
                     }
 
+                    if (showConvertDialog) {
+                        AlertDialog(
+                            onDismissRequest = { showConvertDialog = false },
+                            title = { Text("تحويل الملصقات", fontWeight = FontWeight.Bold) },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Button(
+                                        onClick = {
+                                            showConvertDialog = false
+                                            jsonToWebpPicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+                                        },
+                                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C4A7)),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) { Text("تحويل JSON → WebP (512×512)", fontWeight = FontWeight.Bold) }
+
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("الجودة:", fontSize = 12.sp, color = Color.LightGray)
+                                        listOf(70, 85, 95).forEach { q ->
+                                            FilterChip(webpQuality == q, { webpQuality = q }, { Text("$q%", fontSize = 11.sp) })
+                                        }
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("الإطارات:", fontSize = 12.sp, color = Color.LightGray)
+                                        listOf(15, 18, 24).forEach { f ->
+                                            FilterChip(webpFps == f, { webpFps = f }, { Text("$f fps", fontSize = 11.sp) })
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = Color(0x26FFFFFF))
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            showConvertDialog = false
+                                            toast("اختر ملف TGS أو صورة لتحويله إلى JSON")
+                                            convertPicker.launch(arrayOf("*/*"))
+                                        },
+                                        modifier = Modifier.fillMaxWidth().height(42.dp),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) { Text("تحويل TGS / صور → JSON", color = Color.White, fontSize = 13.sp) }
+                                }
+                            },
+                            confirmButton = {},
+                            dismissButton = { OutlinedButton({ showConvertDialog = false }) { Text("إغلاق") } },
+                            containerColor = Color(0xFF161A22)
+                        )
+                    }
+
+                    convertingLabel?.let { lbl ->
+                        Dialog(onDismissRequest = {}) {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = Color(0xF512161E)),
+                                shape = RoundedCornerShape(18.dp),
+                                border = BorderStroke(1.5.dp, Color(0xFF00D4B4))
+                            ) {
+                                Column(
+                                    Modifier.padding(20.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Text(lbl, color = Color.White, fontWeight = FontWeight.Bold)
+                                    LinearProgressIndicator(
+                                        progress = { convertingProgress },
+                                        modifier = Modifier.fillMaxWidth().height(10.dp).clip(CircleShape),
+                                        color = Color(0xFF00E5C3),
+                                        trackColor = Color(0x44FFFFFF)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (exitDialog) Dialog({ exitDialog = false }) {
                         Card(
                             Modifier.fillMaxWidth(0.92f),
