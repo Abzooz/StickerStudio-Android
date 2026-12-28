@@ -17,6 +17,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Collections
+import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -30,6 +31,8 @@ data class DownloadProgressState(
     val dlLog: List<LogEntry> = emptyList(), val cvLog: List<LogEntry> = emptyList(),
     val queue: List<PackQueueItem> = emptyList()
 )
+
+private data class DownloadedTemp(val uid: String, val path: String, val tmp: File)
 
 class TelegramDownloadService : Service() {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -118,10 +121,11 @@ class TelegramDownloadService : Service() {
             activePackName = item.packName, progress = 0, isRunning = true,
             dlOk = 0, dlFail = 0, cvOk = 0, cvFail = 0, dlLog = emptyList(), cvLog = emptyList()
         )
-        updateProgNotif("حزمة: \${item.packName}", 0)
+        updateProgNotif("حزمة: ${item.packName}", 0)
 
         try {
-            val res = JSONObject(httpGet("https://api.telegram.org/bot$token/getStickerSet?name=\${item.packName}"))
+            val packUrl = "https://api.telegram.org/bot$token/getStickerSet?name=${item.packName}"
+            val res = JSONObject(httpGet(packUrl))
             if (!res.optBoolean("ok")) throw IllegalStateException(res.optString("description", "خطأ تيليجرام"))
             val stickers = res.getJSONObject("result").getJSONArray("stickers")
             val total = stickers.length()
@@ -130,8 +134,7 @@ class TelegramDownloadService : Service() {
             val jOut = if (item.saveJson) ensureSub(jDest, safe) else null
             val oOut = if (item.saveOriginal) ensureSub(oDest, safe) else null
 
-            data class DL(val uid: String, val path: String, val tmp: File)
-            val buf = Collections.synchronizedList(mutableListOf<DL>())
+            val buf = Collections.synchronizedList(mutableListOf<DownloadedTemp>())
             val dlLogs = Collections.synchronizedList(mutableListOf<LogEntry>())
             val cvLogs = Collections.synchronizedList(mutableListOf<LogEntry>())
             var dlOk = 0; var dlFail = 0; var cvOk = 0; var cvFail = 0
@@ -140,25 +143,26 @@ class TelegramDownloadService : Service() {
 
             fun flush() {
                 val batch = synchronized(buf) { buf.toList().also { buf.clear() } }
-                batch.map { d ->
-                    cvPool.submit {
+                val futures = batch.map { d ->
+                    cvPool.submit(Runnable {
                         try {
                             val b = d.tmp.readBytes()
                             val ext = d.path.substringAfterLast('.', "tgs").lowercase()
-                            if (item.saveOriginal && oOut != null) saveBytes(oOut, "\${d.uid}.$ext", b)
+                            if (item.saveOriginal && oOut != null) saveBytes(oOut, "${d.uid}.$ext", b)
                             if (item.saveJson && jOut != null) {
                                 val j = StickerConverter.convertBytesToLottieJson(this@TelegramDownloadService, b, d.path, d.uid)
-                                saveBytes(jOut, "\${d.uid}.json", j.toByteArray(Charsets.UTF_8))
-                                synchronized(cvLogs) { cvOk++; cvLogs.add(LogEntry("\${d.uid}.json", true)) }
+                                saveBytes(jOut, "${d.uid}.json", j.toByteArray(Charsets.UTF_8))
+                                synchronized(cvLogs) { cvOk++; cvLogs.add(LogEntry("${d.uid}.json", true)) }
                             }
                         } catch (_: Exception) {
-                            if (item.saveJson) synchronized(cvLogs) { cvFail++; cvLogs.add(LogEntry("\${d.uid}.json", false)) }
+                            if (item.saveJson) synchronized(cvLogs) { cvFail++; cvLogs.add(LogEntry("${d.uid}.json", false)) }
                         } finally { d.tmp.delete() }
-                    }
-                }.forEach { it.get() }
+                    })
+                }
+                futures.forEach { it.get() }
                 val denom = if (item.saveJson) total * 2 else total
                 val pct = ((dlOk + dlFail + if (item.saveJson) cvOk + cvFail else 0) * 100 / denom.coerceAtLeast(1)).coerceIn(0, 100)
-                updateProgNotif("\${item.packName} ($pct%)", pct)
+                updateProgNotif("${item.packName} ($pct%)", pct)
                 progressState.value = progressState.value.copy(progress = pct, cvOk = cvOk, cvFail = cvFail, cvLog = cvLogs.toList())
             }
 
@@ -166,62 +170,88 @@ class TelegramDownloadService : Service() {
                 for (i in 0 until total step 5) {
                     if (cancelFlag) break
                     val futs = (i until minOf(i + 5, total)).map { idx ->
-                        dlPool.submit<DL?> {
+                        dlPool.submit(Callable<DownloadedTemp?> {
                             var tmpRef: File? = null
                             try {
                                 val st = stickers.getJSONObject(idx)
-                                val uid = st.optString("file_unique_id", "stk_\${idx + 1}")
-                                val path = JSONObject(httpGet("https://api.telegram.org/bot$token/getFile?file_id=\${st.getString("file_id")}")).getJSONObject("result").getString("file_path")
-                                val tempFile = File.createTempFile("tg_", ".\${path.substringAfterLast('.', "tgs")}", cacheDir)
+                                val uid = st.optString("file_unique_id", "stk_${idx + 1}")
+                                val fileId = st.getString("file_id")
+                                val fileInfoUrl = "https://api.telegram.org/bot$token/getFile?file_id=$fileId"
+                                val path = JSONObject(httpGet(fileInfoUrl)).getJSONObject("result").getString("file_path")
+                                val ext = path.substringAfterLast('.', "tgs")
+                                val tempFile = File.createTempFile("tg_", ".$ext", cacheDir)
                                 tmpRef = tempFile
-                                val c = URL("https://api.telegram.org/file/bot$token/$path").openConnection() as HttpURLConnection
+                                val fileUrl = "https://api.telegram.org/file/bot$token/$path"
+                                val c = URL(fileUrl).openConnection() as HttpURLConnection
                                 c.connectTimeout = 15000; c.readTimeout = 45000
                                 c.inputStream.use { inp -> tempFile.outputStream().use { out -> inp.copyTo(out) } }
-                                DL(uid, path, tempFile)
-                            } catch (_: Exception) { tmpRef?.delete(); null }
-                        }
+                                DownloadedTemp(uid, path, tempFile)
+                            } catch (_: Exception) {
+                                tmpRef?.delete()
+                                null
+                            }
+                        })
                     }
                     futs.forEachIndexed { off, f ->
                         val r = f.get()
-                        if (r != null) { dlOk++; buf.add(r); dlLogs.add(LogEntry("\${r.uid}.\${r.path.substringAfterLast('.', "tgs")}", true)) }
-                        else { dlFail++; dlLogs.add(LogEntry("stk_\${i + off + 1}", false)) }
+                        if (r != null) {
+                            dlOk++
+                            buf.add(r)
+                            val ext = r.path.substringAfterLast('.', "tgs")
+                            dlLogs.add(LogEntry("${r.uid}.$ext", true))
+                        } else {
+                            dlFail++
+                            dlLogs.add(LogEntry("stk_${i + off + 1}", false))
+                        }
                     }
                     val denom = if (item.saveJson) total * 2 else total
                     val pct = ((dlOk + dlFail + if (item.saveJson) cvOk + cvFail else 0) * 100 / denom.coerceAtLeast(1)).coerceIn(1, 99)
-                    updateProgNotif("\${item.packName} ($dlOk/$total)", pct)
+                    updateProgNotif("${item.packName} ($dlOk/$total)", pct)
                     progressState.value = progressState.value.copy(progress = pct, dlOk = dlOk, dlFail = dlFail, dlLog = dlLogs.toList())
                     if (buf.size >= 30 || (dlOk + dlFail) >= total) flush()
                 }
                 if (buf.isNotEmpty() && !cancelFlag) flush()
-            } finally { dlPool.shutdownNow(); cvPool.shutdownNow(); buf.forEach { it.tmp.delete() } }
+            } finally {
+                dlPool.shutdownNow()
+                cvPool.shutdownNow()
+                buf.forEach { it.tmp.delete() }
+            }
 
             if (!cancelFlag && dlOk > 0) {
                 PackHistoryManager.recordPack(this, item.packName, item.saveJson, item.saveOriginal)
                 setStatus(item.id, QueueItemStatus.DONE)
                 progressState.value = progressState.value.copy(progress = 100)
-                notifyHeadsUp("اكتملت الحزمة ✓", "حزمة [\${item.packName}] ($dlOk ملصق)")
+                notifyHeadsUp("اكتملت الحزمة ✓", "حزمة [${item.packName}] ($dlOk ملصق)")
             } else if (!cancelFlag) {
                 setStatus(item.id, QueueItemStatus.FAILED)
                 notifyHeadsUp("فشلت الحزمة", item.packName)
             }
         } catch (e: Exception) {
             setStatus(item.id, QueueItemStatus.FAILED)
-            notifyHeadsUp("فشلت حزمة [\${item.packName}]", e.message ?: "خطأ")
+            notifyHeadsUp("فشلت حزمة [${item.packName}]", e.message ?: "خطأ")
         }
     }
 
     private fun ensureSub(parent: String, sub: String): Any = if (parent.startsWith("content://")) {
         val r = DocumentFile.fromTreeUri(this, Uri.parse(parent)) ?: throw IllegalStateException("مجلد غير متاح")
         r.findFile(sub) ?: r.createDirectory(sub) ?: throw IllegalStateException("تعذر إنشاء المجلد")
-    } else File(parent, sub).apply { mkdirs() }
+    } else {
+        File(parent, sub).apply { mkdirs() }
+    }
 
     private fun saveBytes(folder: Any, name: String, b: ByteArray) {
-        if (folder is DocumentFile) synchronized(folder) {
-            val u = FileOperations.uniqueName(folder.listFiles().mapNotNull { it.name }.toSet(), name)
-            folder.createFile("application/octet-stream", u)?.let { d -> contentResolver.openOutputStream(d.uri, "wt")?.use { it.write(b) } }
-        } else if (folder is File) synchronized(folder) {
-            val u = FileOperations.uniqueName((folder.list() ?: emptyArray()).toSet(), name)
-            File(folder, u).writeBytes(b)
+        if (folder is DocumentFile) {
+            synchronized(folder) {
+                val u = FileOperations.uniqueName(folder.listFiles().mapNotNull { it.name }.toSet(), name)
+                folder.createFile("application/octet-stream", u)?.let { d ->
+                    contentResolver.openOutputStream(d.uri, "wt")?.use { it.write(b) }
+                }
+            }
+        } else if (folder is File) {
+            synchronized(folder) {
+                val u = FileOperations.uniqueName((folder.list() ?: emptyArray()).toSet(), name)
+                File(folder, u).writeBytes(b)
+            }
         }
     }
 
@@ -239,7 +269,12 @@ class TelegramDownloadService : Service() {
         .setSmallIcon(android.R.drawable.stat_sys_download)
         .setContentTitle("Sticker Studio")
         .setContentText(text)
-        .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+        .setContentIntent(
+            PendingIntent.getActivity(
+                this, 0, Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+        )
         .setProgress(100, pct, pct == 0)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
