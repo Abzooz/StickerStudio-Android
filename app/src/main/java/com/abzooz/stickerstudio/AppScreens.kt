@@ -263,13 +263,13 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                     if (screen != ScreenType.SETTINGS) {
                         IconButton(
                             onClick = { browserOpen = false; navStack.add(ScreenType.SETTINGS) },
-                            modifier = Modifier.align(AbsoluteAlignment.TopRight).padding(top = 14.dp, right = 14.dp).size(48.dp).clip(CircleShape).background(BlobGradient)
+                            modifier = Modifier.align(AbsoluteAlignment.TopRight).padding(top = 14.dp, end = 14.dp).size(48.dp).clip(CircleShape).background(BlobGradient)
                         ) { Icon(Icons.Default.Settings, "الإعدادات", tint = Color.White) }
                     }
 
                     IconButton(
                         onClick = handleBack,
-                        modifier = Modifier.align(AbsoluteAlignment.TopLeft).padding(top = 14.dp, left = 14.dp).size(48.dp).clip(CircleShape).background(BlobGradient)
+                        modifier = Modifier.align(AbsoluteAlignment.TopLeft).padding(top = 14.dp, start = 14.dp).size(48.dp).clip(CircleShape).background(BlobGradient)
                     ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = Color.White) }
 
                     if (browserOpen) {
