@@ -106,6 +106,56 @@ fun AppNavigation(onFinishApp: () -> Unit) {
         }
     }
 
+
+    var showConvertDialog by remember { mutableStateOf(false) }
+    var webpQuality by remember { mutableIntStateOf(85) }
+    var webpFps by remember { mutableIntStateOf(18) }
+    var convertingLabel by remember { mutableStateOf<String?>(null) }
+    var convertingProgress by remember { mutableFloatStateOf(0f) }
+
+    val jsonToWebpPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val dest = SettingsManager.getFolderPath(context, "folder_edit", "")
+            .ifBlank { File(Environment.getExternalStorageDirectory(), "Download/StickerStudio_WebP").absolutePath }
+        scope.launch {
+            var okCount = 0
+            var failCount = 0
+            var lastName = ""
+            var lastKb = 0L
+            for ((idx, uri) in uris.withIndex()) {
+                convertingLabel = "جاري تحويل ${idx + 1} / ${uris.size}..."
+                convertingProgress = 0f
+                try {
+                    val (savedName, byteSize) = JsonToWebpConverter.convertUriToWebpAndSave(
+                        context = context,
+                        uri = uri,
+                        destFolder = dest,
+                        outputSize = 512,
+                        quality = webpQuality,
+                        fps = webpFps,
+                        onFrameProgress = { cur, tot ->
+                            convertingProgress = cur.toFloat() / tot.coerceAtLeast(1)
+                            convertingLabel = "ملف ${idx + 1}/${uris.size} · إطار $cur/$tot"
+                        }
+                    )
+                    okCount++
+                    lastName = savedName
+                    lastKb = (byteSize + 1023) / 1024
+                } catch (_: Exception) {
+                    failCount++
+                }
+            }
+            convertingLabel = null
+            if (okCount == 1 && failCount == 0) {
+                toast("تم حفظ $lastName ($lastKb KB)")
+            } else if (okCount > 0) {
+                toast("تم تحويل $okCount ملف إلى WebP" + if (failCount > 0) " · فشل $failCount" else "")
+            } else {
+                toast("تعذر تحويل الملفات المختارة إلى WebP")
+            }
+        }
+    }
+
     val screen = navStack.last()
     val handleBack: () -> Unit = {
         when {
