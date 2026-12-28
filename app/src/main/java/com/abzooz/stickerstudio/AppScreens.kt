@@ -188,7 +188,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                     when (screen) {
                         ScreenType.HOME -> HomeScreen(
                             onDownload = { navStack.add(ScreenType.TELEGRAM_DOWNLOAD) },
-                            onConvert = { toast("اختر ملف TGS أو صورة لتحويله"); convertPicker.launch(arrayOf("*/*")) },
+                            onConvert = { showConvertDialog = true },
                             onGallery = { navStack.add(ScreenType.GALLERY) }
                         )
                         ScreenType.TELEGRAM_DOWNLOAD -> TelegramDownloadScreen(toast)
