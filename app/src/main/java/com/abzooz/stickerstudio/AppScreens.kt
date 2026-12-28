@@ -893,19 +893,25 @@ fun FolderGridScreen(
             Text("${filtered.size} JSON", color = Color(0xFF9FF7E8), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 6.dp))
 
             Box(
-                Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(TealGradient)
-                    .pointerInput(viewMode) {
-                        awaitEachGesture {
-                            awaitFirstDown()
-                            val up = withTimeoutOrNull(2000L) { waitForUpOrCancellation() }
+                Modifier.size(40.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient).pointerInput(viewMode) {
+                    awaitEachGesture {
+                        awaitFirstDown()
+                        var longFired = false
+                        val holdJob = scope.launch {
+                            delay(2000L)
+                            longFired = true
                             closeOverlays()
-                            if (up == null) dimsDlg = true
-                            else { viewMode = if (viewMode == "grid") "list" else "grid"; SettingsManager.setViewMode(context, viewMode) }
+                            dimsDlg = true
                         }
-                    },
+                        val up = waitForUpOrCancellation()
+                        holdJob.cancel()
+                        if (!longFired && up != null) {
+                            closeOverlays()
+                            viewMode = if (viewMode == "grid") "list" else "grid"
+                            SettingsManager.setViewMode(context, viewMode)
+                        }
+                    }
+                },
                 contentAlignment = Alignment.Center
             ) { Icon(if (viewMode == "grid") Icons.Default.ViewList else Icons.Default.GridView, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
 
