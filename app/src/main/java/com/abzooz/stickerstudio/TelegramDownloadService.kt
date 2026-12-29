@@ -148,8 +148,16 @@ class TelegramDownloadService : Service() {
                         try {
                             val b = d.tmp.readBytes()
                             val ext = d.path.substringAfterLast('.', "tgs").lowercase()
-                            if (item.saveOriginal && oOut != null) saveBytes(oOut, "${d.uid}.$ext", b)
-                            if (item.saveJson && jOut != null) {
+
+                            // Keep the original-download option unchanged for every format.
+                            if (item.saveOriginal && oOut != null) {
+                                saveBytes(oOut, "${d.uid}.$ext", b)
+                            }
+
+                            // JSON output is intentionally restricted to TGS.
+                            // WEBP, WEBM and all other formats are skipped, not rasterized,
+                            // and must not count as conversion failures or stop the pack.
+                            if (item.saveJson && jOut != null && ext == "tgs") {
                                 val j = StickerConverter.convertBytesToLottieJson(this@TelegramDownloadService, b, d.path, d.uid)
                                 saveBytes(jOut, "${d.uid}.json", j.toByteArray(Charsets.UTF_8))
                                 synchronized(cvLogs) { cvOk++; cvLogs.add(LogEntry("${d.uid}.json", true)) }
