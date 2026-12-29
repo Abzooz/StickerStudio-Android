@@ -143,7 +143,6 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     LaunchedEffect(toastSeq) { if (toastMsg != null) { delay(2300); toastMsg = null } }
 
     val dlState by TelegramDownloadService.progressState.collectAsState()
-    val stConvert by ConvertServiceManager.state.collectAsState()
     val incoming by MainActivity.incomingStickerTrigger.collectAsState()
     LaunchedEffect(incoming) {
         incoming?.let { (path, _) ->
@@ -229,7 +228,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
             screen == ScreenType.TELEGRAM_DOWNLOAD && (dlState.isRunning || dlState.queue.any { it.status == QueueItemStatus.WAITING }) -> runningExitDialog = true
 
             // تحذير عملية تحويل الملصقات الجديدة
-            screen == ScreenType.CONVERT_SCREEN && stConvert.isRunning -> runningExitDialog = true
+            screen == ScreenType.CONVERT_SCREEN && ConvertServiceManager.state.value.isRunning -> runningExitDialog = true
 
             navStack.size > 1 -> navStack.removeAt(navStack.size - 1)
             else -> exitDialog = true
