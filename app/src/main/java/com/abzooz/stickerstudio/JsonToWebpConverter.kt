@@ -51,7 +51,8 @@ object JsonToWebpConverter {
         val done = AtomicInteger(0)
         val ok = AtomicInteger(0)
         val fail = AtomicInteger(0)
-        val semaphore = Semaphore(4)
+        // رفع عدد الخيوط المتزامنة إلى 6 لسرعة صاروخية أثناء التحويل
+        val semaphore = Semaphore(6)
 
         items.map { item ->
             async {
@@ -164,7 +165,7 @@ object JsonToWebpConverter {
 
             val safeFps = targetFps.coerceIn(8, 30)
             val idealCount = ((durationMs * safeFps) / 1000L).toInt()
-            val frameCount = idealCount.coerceIn(2, 60)
+            val frameCount = idealCount.coerceIn(2, 40)
             val frameDurationMs = (durationMs.toDouble() / frameCount).roundToInt().coerceAtLeast(16)
 
             val encodedFrames = ArrayList<Pair<ByteArray, Int>>(frameCount)
