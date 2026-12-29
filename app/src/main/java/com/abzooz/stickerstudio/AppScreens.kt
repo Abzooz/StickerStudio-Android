@@ -1109,7 +1109,7 @@ fun FolderGridScreen(
             ) { Icon(if (viewMode == "grid") Icons.Default.ViewList else Icons.Default.GridView, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
 
             IconButton({ sortMenuOpen = false; searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" }, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(TealGradient)) {
-                Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(19.dp))
+                Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(18.dp))
             }
 
             IconButton(
@@ -1126,11 +1126,11 @@ fun FolderGridScreen(
                     }
                 },
                 modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(TealGradient)
-            ) { Icon(Icons.Default.Star, null, tint = if (currentSelected.isEmpty() && folderFav) GoldStarColor else Color.White, modifier = Modifier.size(19.dp)) }
+            ) { Icon(Icons.Default.Star, null, tint = if (currentSelected.isEmpty() && folderFav) GoldStarColor else Color.White, modifier = Modifier.size(18.dp)) }
 
             Box {
                 IconButton({ if (searchOpen) { searchOpen = false; searchQuery = "" }; sortMenuOpen = !sortMenuOpen }, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(TealGradient)) {
-                    Icon(Icons.Default.SwapVert, null, tint = Color.White, modifier = Modifier.size(19.dp))
+                    Icon(Icons.Default.SwapVert, null, tint = Color.White, modifier = Modifier.size(18.dp))
                 }
                 DropdownMenu(sortMenuOpen, { sortMenuOpen = false }, Modifier.background(Color(0xFF141820))) {
                     listOf(
