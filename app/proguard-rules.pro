@@ -1,0 +1,6 @@
+-keep class com.airbnb.lottie.** { *; }
+-keepclassmembers class com.airbnb.lottie.** { *; }
+-keepattributes Signature
+-keepattributes *Annotation*
+-dontwarn com.airbnb.lottie.**
+-keep class com.aureusapps.android.webpandroid.** { *; }
