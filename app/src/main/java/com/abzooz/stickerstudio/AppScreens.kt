@@ -602,6 +602,16 @@ fun TelegramDownloadScreen(onToast: (String) -> Unit) {
     var dupAsk by remember { mutableStateOf<Pair<String, String>?>(null) }
     val st by TelegramDownloadService.progressState.collectAsState()
 
+    val downloadLogListState = rememberLazyListState()
+    val convertLogListState = rememberLazyListState()
+
+    LaunchedEffect(st.dlLog.size) {
+        if (st.dlLog.isNotEmpty()) downloadLogListState.animateScrollToItem(0)
+    }
+    LaunchedEffect(st.cvLog.size) {
+        if (st.cvLog.isNotEmpty()) convertLogListState.animateScrollToItem(0)
+    }
+
     fun parsePack(raw: String): String? {
         val c = raw.trim(); if (c.isBlank()) return null
         return try {
@@ -692,8 +702,9 @@ fun TelegramDownloadScreen(onToast: (String) -> Unit) {
                     Column(Modifier.padding(8.dp)) {
                         Text(title, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                         HorizontalDivider(color = Color(0x1FFFFFFF), modifier = Modifier.padding(vertical = 4.dp))
-                        LazyColumn(Modifier.weight(1f)) {
-                            items(list) { e ->
+                        val logListState = if (title == "سجل التحميل") downloadLogListState else convertLogListState
+                        LazyColumn(state = logListState, modifier = Modifier.weight(1f)) {
+                            items(list.reversed()) { e ->
                                 Text("${if (e.success) "✓" else "✕"} ${e.label}", fontSize = 11.sp, color = if (e.success) SuccessGreen else ErrorPink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
