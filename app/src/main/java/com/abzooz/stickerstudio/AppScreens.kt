@@ -302,13 +302,13 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                     if (screen != ScreenType.SETTINGS) {
                         IconButton(
                             onClick = { browserOpen = false; navStack.add(ScreenType.SETTINGS) },
-                            modifier = Modifier.align(AbsoluteAlignment.TopRight).padding(top = 14.dp, end = 14.dp).size(48.dp).clip(CircleShape).background(BlobGradient)
+                            modifier = Modifier.align(AbsoluteAlignment.TopLeft).padding(top = 24.dp, start = 24.dp).size(48.dp).clip(CircleShape).background(BlobGradient)
                         ) { Icon(Icons.Default.Settings, "Ø§Ù„Ø¥Ø¹Ø¯Ø§Ø¯Ø§Øª", tint = Color.White) }
                     }
 
                     IconButton(
                         onClick = handleBack,
-                        modifier = Modifier.align(AbsoluteAlignment.TopLeft).padding(top = 14.dp, start = 14.dp).size(48.dp).clip(CircleShape).background(BlobGradient)
+                        modifier = Modifier.align(AbsoluteAlignment.BottomRight).padding(bottom = 24.dp, end = 24.dp).size(48.dp).clip(CircleShape).background(BlobGradient)
                     ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Ø±Ø¬ÙˆØ¹", tint = Color.White) }
 
                     if (browserOpen) {
@@ -737,7 +737,7 @@ fun TelegramDownloadScreen(onToast: (String) -> Unit) {
                         color = Color(0xFF00E5C3),
                         trackColor = Color(0x88080C12)
                     )
-                    Text("í ¼í¿ƒí ¼í¿»", fontSize = 19.sp, modifier = Modifier.offset(x = (maxWidth - 24.dp) * (st.progress / 100f)))
+                    Text("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½", fontSize = 19.sp, modifier = Modifier.offset(x = (maxWidth - 24.dp) * (st.progress / 100f)))
                 }
                 Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxSize()) {
@@ -894,7 +894,7 @@ fun InternalFileBrowserOverlay(
         ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    FilterChip(cur.absolutePath == root.absolutePath, { cur = root }, { Text("í ½í³± Ø°Ø§ÙƒØ±Ø© Ø§Ù„Ù‡Ø§ØªÙ", fontSize = 11.sp) })
+                    FilterChip(cur.absolutePath == root.absolutePath, { cur = root }, { Text("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Ø°Ø§ÙƒØ±Ø© Ø§Ù„Ù‡Ø§ØªÙ", fontSize = 11.sp) })
                     FilterChip(cur.name == "Download", { File(root, "Download").takeIf { it.exists() }?.let { cur = it } }, { Text("â¬‡ Download", fontSize = 11.sp) })
 
                     viewedList.take(6).forEach { vf ->
@@ -908,11 +908,11 @@ fun InternalFileBrowserOverlay(
                                     onFolderChosen(vf.path, true)
                                 }
                             },
-                            label = { Text("í ½í³ ${vf.name}", fontSize = 11.sp, maxLines = 1) }
+                            label = { Text("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ ${vf.name}", fontSize = 11.sp, maxLines = 1) }
                         )
                     }
 
-                    FilterChip(false, { safPicker.launch(null) }, { Text("í ½í³‚ Ù…ØªØµÙØ­ Ø§Ù„Ù†Ø¸Ø§Ù…", fontSize = 11.sp, color = GoldStarColor) })
+                    FilterChip(false, { safPicker.launch(null) }, { Text("ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ Ù…ØªØµÙØ­ Ø§Ù„Ù†Ø¸Ø§Ù…", fontSize = 11.sp, color = GoldStarColor) })
                 }
 
                 Row(
