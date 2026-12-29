@@ -4,7 +4,8 @@ import android.Manifest
 import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -29,21 +30,38 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        
-        // إصلاح عرض الأيقونة في شاشة التطبيقات الأخيرة لأندرويد 10
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            try {
-                val iconBmp = BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
-                if (iconBmp != null) {
-                    setTaskDescription(ActivityManager.TaskDescription("Sticker Studio", iconBmp))
-                }
-            } catch (_: Exception) {}
-        }
+        updateRecentAppsIcon()
 
         enableImmersiveMode()
         requestNeededPermissions()
         handleIncoming(intent)
         setContent { AppNavigation(onFinishApp = { finish() }) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun updateRecentAppsIcon() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return
+
+        try {
+            // Render the registered application icon (including adaptive icons) as a bitmap
+            // because BitmapFactory.decodeResource cannot decode adaptive-icon XML resources.
+            val iconDrawable = packageManager.getApplicationIcon(packageName)
+            val iconSize = 144
+            val iconBitmap = Bitmap.createBitmap(
+                iconSize,
+                iconSize,
+                Bitmap.Config.ARGB_8888
+            )
+            val canvas = Canvas(iconBitmap)
+            iconDrawable.setBounds(0, 0, iconSize, iconSize)
+            iconDrawable.draw(canvas)
+
+            setTaskDescription(
+                ActivityManager.TaskDescription("Sticker Studio", iconBitmap)
+            )
+        } catch (_: Exception) {
+            // Keep the system-provided task description if custom icon rendering fails.
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
