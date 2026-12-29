@@ -126,6 +126,10 @@ object FavoritesManager {
 
     fun isFolderFavorite(c: Context, path: String) = sp(c).getStringSet("fav_folders", emptySet())?.contains(path) == true
 
+    fun getFavoriteFolders(c: Context): List<String> {
+        return sp(c).getStringSet("fav_folders", emptySet())?.toList() ?: emptyList()
+    }
+
     fun toggleFolderFavorite(c: Context, path: String): Boolean {
         val set = sp(c).getStringSet("fav_folders", emptySet())?.toMutableSet() ?: mutableSetOf()
         val added = if (set.contains(path)) { set.remove(path); false } else { set.add(path); true }
