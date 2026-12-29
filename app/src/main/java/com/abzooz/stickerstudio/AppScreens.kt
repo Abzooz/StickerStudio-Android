@@ -778,7 +778,7 @@ fun TelegramDownloadScreen(onToast: (String) -> Unit) {
                         color = Color(0xFF00E5C3),
                         trackColor = Color(0x88080C12)
                     )
-                    Text("������������", fontSize = 19.sp, modifier = Modifier.offset(x = (maxWidth - 24.dp) * (st.progress / 100f)))
+                    Text("🏃🏻", fontSize = 19.sp, modifier = Modifier.offset(x = (maxWidth - 24.dp) * (st.progress / 100f)))
                 }
                 Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxSize()) {
