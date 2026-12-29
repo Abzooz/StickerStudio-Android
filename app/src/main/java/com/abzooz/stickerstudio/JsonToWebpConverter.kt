@@ -12,6 +12,8 @@ import com.airbnb.lottie.LottieCompositionFactory
 import com.airbnb.lottie.LottieDrawable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Semaphore
@@ -92,7 +94,11 @@ object JsonToWebpConverter {
             String(rawBytes, Charsets.UTF_8)
         }
 
-        val webpBytes = renderLottieToWebp(jsonText, outputSize, quality, fps, onFrameProgress)
+        val jobContext = currentCoroutineContext()
+        val webpBytes = renderLottieToWebp(jsonText, outputSize, quality, fps) { current, total ->
+            jobContext.ensureActive()
+            onFrameProgress(current, total)
+        }
         val baseName = displayName.substringBeforeLast('.', displayName)
         val savedName = saveWebpBytes(context, destFolder, "$baseName.webp", webpBytes)
             ?: throw IllegalStateException("تعذر حفظ ملف WebP")
