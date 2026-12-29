@@ -52,10 +52,14 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.airbnb.lottie.compose.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -63,7 +67,7 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 enum class ScreenType { HOME, TELEGRAM_DOWNLOAD, GALLERY, FOLDER_GRID, SINGLE_VIEWER, EDITOR, SETTINGS }
-enum class BrowserMode { VIEW_FOLDER, PICK_DEST_COPY, PICK_DEST_MOVE, PICK_SETTING_FOLDER, PICK_EDITOR_SAVE_COPY }
+enum class BrowserMode { VIEW_FOLDER, PICK_DEST_COPY, PICK_DEST_MOVE, PICK_SETTING_FOLDER, PICK_EDITOR_SAVE_COPY, PICK_CONVERT_JSON_FOLDER }
 
 @Composable
 fun AppNavigation(onFinishApp: () -> Unit) {
@@ -134,58 +138,73 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     var convertingLabel by remember { mutableStateOf<String?>(null) }
     var convertingProgress by remember { mutableFloatStateOf(0f) }
     var isConvertingActive by remember { mutableStateOf(false) }
+    var webpOutputSize by remember { mutableIntStateOf(512) }
+    var convertingOkCount by remember { mutableIntStateOf(0) }
+    var convertingFailCount by remember { mutableIntStateOf(0) }
+    var webpConversionJob by remember { mutableStateOf<Job?>(null) }
+    var pendingWebpUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
 
-    // تحويل متزامن وسريع (3 ملصقات بالتوازي)
-    val jsonToWebpPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isEmpty()) return@rememberLauncherForActivityResult
-        val dest = SettingsManager.getFolderPath(context, "folder_edit", "")
-            .ifBlank { File(Environment.getExternalStorageDirectory(), "Download/StickerStudio_WebP").absolutePath }
-        scope.launch {
+    val startWebpConversion: (List<Uri>, String) -> Unit = { uris, dest ->
+        webpConversionJob?.cancel()
+        webpConversionJob = scope.launch {
             isConvertingActive = true
             val total = uris.size
             val doneCount = AtomicInteger(0)
             val okCount = AtomicInteger(0)
             val failCount = AtomicInteger(0)
             val semaphore = Semaphore(3)
+            convertingOkCount = 0
+            convertingFailCount = 0
             convertingLabel = "جاري التحويل (0 / $total)..."
             convertingProgress = 0f
-
-            val tasks = uris.map { uri ->
-                async(Dispatchers.Default) {
-                    semaphore.withPermit {
-                        if (!isConvertingActive) return@withPermit
-                        try {
-                            JsonToWebpConverter.convertUriToWebpAndSave(
-                                context = context,
-                                uri = uri,
-                                destFolder = dest,
-                                outputSize = 512,
-                                quality = webpQuality,
-                                fps = webpFps
-                            )
-                            okCount.incrementAndGet()
-                        } catch (_: Exception) {
-                            failCount.incrementAndGet()
-                        } finally {
-                            val curDone = doneCount.incrementAndGet()
-                            convertingProgress = curDone.toFloat() / total.coerceAtLeast(1)
-                            convertingLabel = "جاري تحويل $curDone / $total..."
+            try {
+                coroutineScope {
+                    val tasks = uris.map { uri ->
+                        async(Dispatchers.Default) {
+                            semaphore.withPermit {
+                                coroutineContext.ensureActive()
+                                try {
+                                    JsonToWebpConverter.convertUriToWebpAndSave(
+                                        context = context,
+                                        uri = uri,
+                                        destFolder = dest,
+                                        outputSize = webpOutputSize,
+                                        quality = webpQuality,
+                                        fps = webpFps
+                                    )
+                                    okCount.incrementAndGet()
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (_: Exception) {
+                                    failCount.incrementAndGet()
+                                } finally {
+                                    val curDone = doneCount.incrementAndGet()
+                                    convertingProgress = curDone.toFloat() / total.coerceAtLeast(1)
+                                    convertingOkCount = okCount.get()
+                                    convertingFailCount = failCount.get()
+                                    convertingLabel = "جاري تحويل $curDone / $total..."
+                                }
+                            }
                         }
                     }
+                    tasks.awaitAll()
                 }
-            }
-            tasks.awaitAll()
-            convertingLabel = null
-            isConvertingActive = false
-
-            val ok = okCount.get()
-            val fl = failCount.get()
-            if (ok > 0) {
-                toast("تم تحويل $ok ملف بنجاح" + if (fl > 0) " · فشل $fl" else "")
-            } else {
-                toast("تعذر تحويل الملفات المختارة إلى WebP")
+                toast("اكتمل التحويل: نجاح ${okCount.get()} · فشل ${failCount.get()}")
+            } catch (_: CancellationException) {
+                toast("تم إيقاف التحويل: نجاح ${okCount.get()} · فشل ${failCount.get()}")
+            } finally {
+                convertingLabel = null
+                isConvertingActive = false
+                webpConversionJob = null
             }
         }
+    }
+
+    val jsonToWebpPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        pendingWebpUris = uris
+        browserMode = BrowserMode.PICK_CONVERT_JSON_FOLDER
+        browserOpen = true
     }
 
     val screen = navStack.last()
@@ -353,6 +372,11 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                                     }
                                     pendingEdCopy = null
                                 }
+                                BrowserMode.PICK_CONVERT_JSON_FOLDER -> {
+                                    val selectedUris = pendingWebpUris
+                                    pendingWebpUris = emptyList()
+                                    if (selectedUris.isNotEmpty()) startWebpConversion(selectedUris, chosen)
+                                }
                             }
                         }
                     }
@@ -363,6 +387,17 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                             title = { Text("ضبط تحويل الملصقات", fontWeight = FontWeight.Bold) },
                             text = {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("حجم الإخراج:", color = Color.LightGray, fontSize = 12.sp)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf(256, 512).forEach { size ->
+                                            FilterChip(
+                                                selected = webpOutputSize == size,
+                                                onClick = { webpOutputSize = size },
+                                                label = { Text("$size × $size") },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
                                     Button(
                                         onClick = {
                                             showConvertDialog = false
@@ -371,7 +406,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                                         modifier = Modifier.fillMaxWidth().height(46.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C4A7)),
                                         shape = RoundedCornerShape(12.dp)
-                                    ) { Text("تحويل JSON → WebP (سريع ⚡)", fontWeight = FontWeight.Bold) }
+                                    ) { Text("اختيار ملفات JSON ثم مجلد الحفظ", fontWeight = FontWeight.Bold) }
 
                                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -432,7 +467,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                                         Text("متابعة", fontSize = 13.sp)
                                     }
                                     Spacer(Modifier.width(12.dp))
-                                    Button({ isConvertingActive = false; convertingLabel = null; convertingExitDialog = false }, Modifier.weight(1f).height(46.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))) {
+                                    Button({ webpConversionJob?.cancel(); convertingExitDialog = false }, Modifier.weight(1f).height(46.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))) {
                                         Text("إيقاف التحويل", fontSize = 13.sp)
                                     }
                                 }
@@ -459,6 +494,12 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                                         color = Color(0xFF00E5C3),
                                         trackColor = Color(0x44FFFFFF)
                                     )
+                                    Text("نجاح: $convertingOkCount   ·   فشل: $convertingFailCount", color = Color.White, fontSize = 13.sp)
+                                    OutlinedButton(
+                                        onClick = { webpConversionJob?.cancel() },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        border = BorderStroke(1.dp, Color(0xFFEF4444))
+                                    ) { Text("إيقاف التحويل", color = Color(0xFFFF7777)) }
                                 }
                             }
                         }
@@ -954,6 +995,7 @@ fun InternalFileBrowserOverlay(
                             BrowserMode.VIEW_FOLDER -> "فتح هذا المجلد للعرض"
                             BrowserMode.PICK_DEST_COPY -> "نسخ إلى هذا المجلد"
                             BrowserMode.PICK_DEST_MOVE -> "نقل إلى هذا المجلد"
+                            BrowserMode.PICK_CONVERT_JSON_FOLDER -> "حفظ ملفات WebP في هذا المجلد"
                             else -> "اختيار هذا المجلد"
                         },
                         fontWeight = FontWeight.Bold
