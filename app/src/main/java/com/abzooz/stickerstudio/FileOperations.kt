@@ -48,7 +48,8 @@ object FileOperations {
         if (!root.exists() || !root.isDirectory) return@withContext emptyList()
         val out = mutableListOf<StickerFileItem>()
         fun walk(d: File) {
-            d.listFiles()?.forEach { f ->
+            // التحقق الفعلي والتأكد من وجود الملفات حصرياً لتفادي أي كاش قديم
+            d.listFiles()?.filter { it.exists() }?.forEach { f ->
                 if (f.isDirectory) {
                     walk(f)
                 } else if (f.name.endsWith(".json", ignoreCase = true)) {
@@ -65,7 +66,8 @@ object FileOperations {
             if (item.isUri || item.path.startsWith("content://")) {
                 c.contentResolver.openInputStream(Uri.parse(item.path))?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
             } else {
-                File(item.path).readText(Charsets.UTF_8)
+                val f = File(item.path)
+                if (f.exists()) f.readText(Charsets.UTF_8) else null
             }
         } catch (_: Exception) {
             null
@@ -226,7 +228,7 @@ object FileOperations {
                         out.outputStream().use { o -> i.copyTo(o) }
                     }
                 } else {
-                    File(it.path).copyTo(out, overwrite = true)
+                    File(itemPathSafe(it.path)).copyTo(out, overwrite = true)
                 }
                 uris.add(FileProvider.getUriForFile(c, "${c.packageName}.fileprovider", out))
             } catch (_: Exception) {}
@@ -250,6 +252,12 @@ object FileOperations {
             }
         }
         c.startActivity(Intent.createChooser(intent, "مشاركة الملصقات"))
+    }
+
+    private fun itemPathSafe(p: String): File {
+        val f = File(p)
+        if (!f.exists()) throw IllegalStateException("الملف غير موجود")
+        return f
     }
 
     fun shareRawJsonText(c: Context, name: String, content: String) {
