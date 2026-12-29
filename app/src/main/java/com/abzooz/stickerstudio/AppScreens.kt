@@ -1,5 +1,6 @@
 package com.abzooz.stickerstudio
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
@@ -19,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -48,12 +50,71 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.airbnb.lottie.compose.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 
-enum class ScreenType { HOME, TELEGRAM_DOWNLOAD, GALLERY, FOLDER_GRID, SINGLE_VIEWER, EDITOR, SETTINGS }
-enum class BrowserMode { VIEW_FOLDER, PICK_DEST_COPY, PICK_DEST_MOVE, PICK_SETTING_FOLDER, PICK_EDITOR_SAVE_COPY }
+enum class ScreenType { HOME, TELEGRAM_DOWNLOAD, CONVERT_SCREEN, GALLERY, FOLDER_GRID, SINGLE_VIEWER, EDITOR, SETTINGS }
+enum class BrowserMode { VIEW_FOLDER, PICK_DEST_COPY, PICK_DEST_MOVE, PICK_SETTING_FOLDER, PICK_CONVERT_FOLDER, PICK_EDITOR_SAVE_COPY }
+
+data class LogEntry(val label: String, val success: Boolean)
+
+data class ConvertProgressState(
+    val activeName: String = "",
+    val progress: Int = 0,
+    val isRunning: Boolean = false,
+    val okCount: Int = 0,
+    val failCount: Int = 0,
+    val logList: List<LogEntry> = emptyList()
+)
+
+object ConvertServiceManager {
+    val state = MutableStateFlow(ConvertProgressState())
+    var quality = 85
+    var fps = 18
+    var outputSize = 512
+
+    fun startConverting(context: Context, sourceItems: List<StickerFileItem>, destFolder: String) {
+        if (destFolder.isBlank() || sourceItems.isEmpty()) return
+        CoroutineScope(Dispatchers.IO).launch {
+            state.value = ConvertProgressState(activeName = "جاري التحويل...", isRunning = true)
+            var ok = 0
+            var fail = 0
+            val logs = mutableListOf<LogEntry>()
+            val total = sourceItems.size
+            sourceItems.forEachIndexed { idx, item ->
+                try {
+                    state.value = state.value.copy(
+                        activeName = item.name,
+                        progress = (idx * 100) / total.coerceAtLeast(1)
+                    )
+                    JsonToWebpConverter.convertStickerItemToWebp(
+                        context = context,
+                        item = item,
+                        destFolder = destFolder,
+                        outputSize = outputSize,
+                        quality = quality,
+                        fps = fps
+                    )
+                    ok++
+                    logs.add(LogEntry("${item.name} -> WebP", true))
+                } catch (_: Exception) {
+                    fail++
+                    logs.add(LogEntry(item.name, false))
+                }
+                state.value = state.value.copy(okCount = ok, failCount = fail, logList = logs.toList())
+            }
+            state.value = state.value.copy(
+                activeName = "اكتمل التحويل ✓",
+                progress = 100,
+                isRunning = false
+            )
+        }
+    }
+}
 
 @Composable
 fun AppNavigation(onFinishApp: () -> Unit) {
@@ -188,10 +249,14 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                     when (screen) {
                         ScreenType.HOME -> HomeScreen(
                             onDownload = { navStack.add(ScreenType.TELEGRAM_DOWNLOAD) },
-                            onConvert = { showConvertDialog = true },
+                            onConvert = { navStack.add(ScreenType.CONVERT_SCREEN) },
                             onGallery = { navStack.add(ScreenType.GALLERY) }
                         )
                         ScreenType.TELEGRAM_DOWNLOAD -> TelegramDownloadScreen(toast)
+                        ScreenType.CONVERT_SCREEN -> ConvertScreen(
+                            onToast = toast,
+                            onRequestFolderPicker = { mode -> browserMode = mode; browserOpen = true }
+                        )
                         ScreenType.GALLERY -> GalleryScreen(
                             onOpenFolder = { browserMode = BrowserMode.VIEW_FOLDER; browserOpen = true },
                             onOpenFav = { isFavGrid = true; currentFolder = "الملصقات المفضلة"; navStack.add(ScreenType.FOLDER_GRID) }
@@ -240,6 +305,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
 
                     val title = when (screen) {
                         ScreenType.TELEGRAM_DOWNLOAD -> "تحميل ملصقات تيليجرام"
+                        ScreenType.CONVERT_SCREEN -> "تحويل الملصقات"
                         ScreenType.GALLERY -> "معرض الملصقات"
                         ScreenType.FOLDER_GRID -> if (isFavGrid) "الملصقات المفضلة" else SettingsManager.getFolderDisplayName(currentFolder)
                         ScreenType.SINGLE_VIEWER -> currentViewerTitle.ifBlank { "عرض الملصق" }
@@ -304,6 +370,10 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                                     SettingsManager.setFolderPath(context, pendingSettingKey, chosen)
                                     settingsReload++
                                     toast("تم حفظ المجلد: ${SettingsManager.getFolderDisplayName(chosen)}")
+                                }
+                                BrowserMode.PICK_CONVERT_FOLDER -> {
+                                    SettingsManager.setFolderPath(context, "folder_convert", chosen)
+                                    toast("تم تحديد مجلد حفظ التحويل: ${SettingsManager.getFolderDisplayName(chosen)}")
                                 }
                                 BrowserMode.PICK_EDITOR_SAVE_COPY -> {
                                     pendingEdCopy?.let { (fn, ct) ->
@@ -1275,6 +1345,147 @@ private fun SettingRowCard(
             }
             Button(onClick, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C4A7)), shape = RoundedCornerShape(10.dp)) {
                 Text("تعديل", fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun ConvertScreen(onToast: (String) -> Unit, onRequestFolderPicker: (BrowserMode) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val st by ConvertServiceManager.state.collectAsState()
+    var tuneMenuOpen by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(st.logList.size) {
+        if (st.logList.isNotEmpty()) listState.animateScrollToItem(0)
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(top = 74.dp, start = 12.dp, end = 12.dp, bottom = 14.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(80.dp).clip(Blob2Shape).background(BlobGradient)
+                .clickable {
+                    val srcFolder = SettingsManager.getFolderPath(context, "folder_json", "")
+                    val destFolder = SettingsManager.getFolderPath(context, "folder_convert", "").ifBlank { srcFolder }
+                    if (srcFolder.isBlank()) {
+                        onToast("اختر مجلد مصدر JSON أولاً من الإعدادات")
+                        return@clickable
+                    }
+                    scope.launch {
+                        val items = FileOperations.listJsonFiles(context, srcFolder)
+                        if (items.isEmpty()) onToast("لا توجد ملفات JSON في المجلد المصدر")
+                        else {
+                            ConvertServiceManager.startConverting(context, items, destFolder)
+                            onToast("بدأت عملية التحويل السريع...")
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.Autorenew, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Text("بدء التحويل إلى WebP", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            }
+        }
+
+        Card(Modifier.fillMaxWidth().height(42.dp), colors = CardDefaults.cardColors(containerColor = CardGlassBackground), shape = RoundedCornerShape(15.dp)) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(st.activeName.ifBlank { "—" }, color = Color(0xFF5EEAD4), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        }
+
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardGlassBackground), shape = RoundedCornerShape(15.dp)) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                BoxWithConstraints(Modifier.weight(1f).height(26.dp), contentAlignment = Alignment.CenterStart) {
+                    LinearProgressIndicator(
+                        progress = { st.progress / 100f },
+                        modifier = Modifier.fillMaxWidth().height(15.dp).clip(CircleShape),
+                        color = Color(0xFF00E5C3),
+                        trackColor = Color(0x88080C12)
+                    )
+                    Text("⚙️", fontSize = 17.sp, modifier = Modifier.offset(x = (maxWidth - 24.dp) * (st.progress / 100f)))
+                }
+                Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawCircle(Color(0xFF1B2B3E), style = Stroke(5.dp.toPx()))
+                        drawArc(PurpleRingColor, -90f, (st.progress / 100f) * 360f, false, style = Stroke(5.5.dp.toPx(), cap = StrokeCap.Round))
+                    }
+                    Text("${st.progress}%", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                }
+            }
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
+                Button(
+                    onClick = { tuneMenuOpen = true },
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF17202B)),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Tune, null, tint = Color(0xFF00D4B4), modifier = Modifier.size(18.dp))
+                        Text("ضبط التحويل", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+                DropdownMenu(tuneMenuOpen, { tuneMenuOpen = false }, Modifier.background(Color(0xFF141820))) {
+                    DropdownMenuItem(
+                        text = { Text("جودة عالية وسريعة (85%)", color = if (ConvertServiceManager.quality == 85) Color(0xFF5EEAD4) else Color.White) },
+                        onClick = { ConvertServiceManager.quality = 85; tuneMenuOpen = false; onToast("تم ضبط الجودة 85%") }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("جودة فائقة وصغيرة (70%)", color = if (ConvertServiceManager.quality == 70) Color(0xFF5EEAD4) else Color.White) },
+                        onClick = { ConvertServiceManager.quality = 70; tuneMenuOpen = false; onToast("تم ضبط الجودة 70%") }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("أعلى ضغط ممكن (50%)", color = if (ConvertServiceManager.quality == 50) Color(0xFF5EEAD4) else Color.White) },
+                        onClick = { ConvertServiceManager.quality = 50; tuneMenuOpen = false; onToast("تم ضبط الجودة 50%") }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("الإطارات: 18 fps", color = Color.White) },
+                        onClick = { ConvertServiceManager.fps = 18; tuneMenuOpen = false; onToast("تم ضبط FPS إلى 18") }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("الإطارات: 24 fps (أسرع وأنعش)", color = Color.White) },
+                        onClick = { ConvertServiceManager.fps = 24; tuneMenuOpen = false; onToast("تم ضبط FPS إلى 24") }
+                    )
+                }
+            }
+            Button(
+                onClick = { onRequestFolderPicker(BrowserMode.PICK_CONVERT_FOLDER) },
+                modifier = Modifier.weight(1f).height(46.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C4A7)),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Default.FolderOpen, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Text("فتح مجلد الحفظ", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth().height(235.dp), colors = CardDefaults.cardColors(containerColor = CardGlassBackground), shape = RoundedCornerShape(15.dp)) {
+            Column(Modifier.padding(10.dp)) {
+                Text("سجل عمليات التحويل إلى WebP", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                HorizontalDivider(color = Color(0x1FFFFFFF), modifier = Modifier.padding(vertical = 4.dp))
+                LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+                    items(st.logList.reversed()) { entry ->
+                        Text(
+                            "${if (entry.success) "✓" else "✕"} ${entry.label}",
+                            fontSize = 11.5.sp,
+                            color = if (entry.success) SuccessGreen else ErrorPink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                HorizontalDivider(color = Color(0x1FFFFFFF), modifier = Modifier.padding(vertical = 4.dp))
+                Text("نجح ${st.okCount} · فشل ${st.failCount}", fontSize = 11.sp, color = Color.LightGray, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             }
         }
     }
