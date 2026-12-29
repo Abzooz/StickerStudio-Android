@@ -163,7 +163,10 @@ class TelegramDownloadService : Service() {
                                 synchronized(cvLogs) { cvOk++; cvLogs.add(LogEntry("${d.uid}.json", true)) }
                             }
                         } catch (_: Exception) {
-                            if (item.saveJson) synchronized(cvLogs) { cvFail++; cvLogs.add(LogEntry("${d.uid}.json", false)) }
+                            val failedExt = d.path.substringAfterLast('.', "tgs").lowercase()
+                            if (item.saveJson && failedExt == "tgs") {
+                                synchronized(cvLogs) { cvFail++; cvLogs.add(LogEntry("${d.uid}.json", false)) }
+                            }
                         } finally { d.tmp.delete() }
                     })
                 }
