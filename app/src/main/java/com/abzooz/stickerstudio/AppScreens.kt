@@ -1079,11 +1079,11 @@ fun FolderGridScreen(
                 .clip(RoundedCornerShape(14.dp))
                 .background(DarkGlassBackground)
                 .border(1.dp, Color(0x30FFE096), RoundedCornerShape(14.dp))
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text("${filtered.size} JSON", color = Color(0xFF9FF7E8), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 4.dp))
+            Text("${filtered.size} JSON", color = Color(0xFF9FF7E8), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 6.dp))
 
             Box(
                 Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(TealGradient).pointerInput(viewMode) {
@@ -1106,7 +1106,7 @@ fun FolderGridScreen(
                     }
                 },
                 contentAlignment = Alignment.Center
-            ) { Icon(if (viewMode == "grid") Icons.Default.ViewList else Icons.Default.GridView, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
+            ) { Icon(if (viewMode == "grid") Icons.Default.ViewList else Icons.Default.GridView, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
 
             IconButton({ sortMenuOpen = false; searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" }, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(TealGradient)) {
                 Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(19.dp))
