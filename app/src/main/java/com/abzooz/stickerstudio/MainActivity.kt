@@ -1,8 +1,10 @@
 package com.abzooz.stickerstudio
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -27,6 +29,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        
+        // إصلاح عرض الأيقونة في شاشة التطبيقات الأخيرة لأندرويد 10
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            try {
+                val iconBmp = BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher)
+                if (iconBmp != null) {
+                    setTaskDescription(ActivityManager.TaskDescription("Sticker Studio", iconBmp))
+                }
+            } catch (_: Exception) {}
+        }
+
         enableImmersiveMode()
         requestNeededPermissions()
         handleIncoming(intent)
