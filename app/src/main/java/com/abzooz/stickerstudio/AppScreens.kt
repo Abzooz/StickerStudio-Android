@@ -574,6 +574,218 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     }
 }
 
+// ----------------------------------------------------
+// شاشة تحويل الملصقات الجديدة المستقلة (مطابقة للرسمة التوضيحية)
+// ----------------------------------------------------
+@Composable
+fun ConvertStickersScreen(
+    isConverting: Boolean,
+    progress: Int,
+    statusText: String,
+    logs: List<LogEntry>,
+    okCount: Int,
+    failCount: Int,
+    quality: Int,
+    fps: Int,
+    onQualityChange: (Int) -> Unit,
+    onFpsChange: (Int) -> Unit,
+    onPickFolderClick: () -> Unit
+) {
+    var showSettingsDialog by remember { mutableStateOf(false) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(top = 78.dp, start = 14.dp, end = 14.dp, bottom = 14.dp)
+            .verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 1. الزر البيضاوي الكبير (فتح مجلد للتحويل)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(82.dp)
+                .clip(Blob2Shape)
+                .background(BlobGradient)
+                .clickable(enabled = !isConverting) { onPickFolderClick() },
+            contentAlignment = Alignment.Center
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.FolderOpen, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Text("فتح مجلد للتحويل", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            }
+        }
+
+        // 2. زر إعدادات التحويل الدائري (أسفل الزر البيضاوي جهة اليمين)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Start
+        ) {
+            IconButton(
+                onClick = { showSettingsDialog = true },
+                enabled = !isConverting,
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(TealGradient)
+            ) {
+                Icon(Icons.Default.Tune, "إعدادات التحويل", tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+
+        // 3. شريط التقدم والدائرة (الخط الأخضر والدائرة الخضراء للنسبة)
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, Color(0x33FFE096))
+        ) {
+            Row(
+                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // الدائرة الخضراء للنسبة المئوية
+                Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawCircle(Color(0xFF1B2B3E), style = Stroke(5.dp.toPx()))
+                        drawArc(
+                            Color(0xFF00E5C3),
+                            -90f,
+                            (progress / 100f) * 360f,
+                            false,
+                            style = Stroke(5.5.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+                    Text("$progress%", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                }
+
+                // الخط الأخضر للتقدم مع ملصق الركض والنص
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BoxWithConstraints(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
+                        LinearProgressIndicator(
+                            progress = { progress / 100f },
+                            modifier = Modifier.fillMaxWidth().height(14.dp).clip(CircleShape),
+                            color = Color(0xFF00E5C3),
+                            trackColor = Color(0x88080C12)
+                        )
+                        Text(
+                            "🏃🏻",
+                            fontSize = 17.sp,
+                            modifier = Modifier.offset(x = (maxWidth - 20.dp) * (progress / 100f))
+                        )
+                    }
+                    Text(
+                        text = statusText,
+                        color = Color(0xFF9FF7E8),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // 4. مربع السجل الصغير (مطابق لسجل شاشة التحميل: ارتفاع 225dp ونفس أسلوب العرض والخطوط)
+        val listState = rememberLazyListState()
+        LaunchedEffect(logs.size) {
+            if (logs.isNotEmpty()) listState.animateScrollToItem(logs.size - 1)
+        }
+        Card(
+            Modifier
+                .fillMaxWidth()
+                .height(225.dp),
+            colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
+            shape = RoundedCornerShape(15.dp),
+            border = BorderStroke(1.dp, Color(0x22FFFFFF))
+        ) {
+            Column(Modifier.padding(8.dp)) {
+                Text(
+                    text = "سجل التحويل",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                HorizontalDivider(color = Color(0x1FFFFFFF), modifier = Modifier.padding(vertical = 4.dp))
+                LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+                    items(logs) { e ->
+                        Text(
+                            text = "\${if (e.success) "✓" else "✕"} \${e.label}",
+                            fontSize = 11.sp,
+                            color = if (e.success) SuccessGreen else ErrorPink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                HorizontalDivider(color = Color(0x1FFFFFFF), modifier = Modifier.padding(vertical = 4.dp))
+                Text(
+                    text = "نجح $okCount · فشل $failCount",
+                    fontSize = 11.sp,
+                    color = Color.LightGray,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+
+    // نافذة إعدادات الجودة والإطارات المنبثقة من الزر الدائري
+    if (showSettingsDialog) {
+        AlertDialog(
+            onDismissRequest = { showSettingsDialog = false },
+            title = { Text("إعدادات تحويل الملصقات", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("الجودة:", fontSize = 12.5.sp, color = Color.LightGray)
+                            Text("$quality%", fontSize = 12.5.sp, color = Color(0xFF00D4B4), fontWeight = FontWeight.Bold)
+                        }
+                        Slider(
+                            value = quality.toFloat(),
+                            onValueChange = { onQualityChange(it.toInt()) },
+                            valueRange = 10f..100f,
+                            steps = 17
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(25, 40, 55, 70, 85).forEach { q ->
+                                FilterChip(
+                                    selected = quality == q,
+                                    onClick = { onQualityChange(q) },
+                                    label = { Text("$q%", fontSize = 10.sp) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("الإطارات:", fontSize = 12.5.sp, color = Color.LightGray)
+                        listOf(12, 15, 18, 24).forEach { f ->
+                            FilterChip(
+                                selected = fps == f,
+                                onClick = { onFpsChange(f) },
+                                label = { Text("$f fps", fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showSettingsDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C4A7))
+                ) { Text("تم") }
+            },
+            containerColor = Color(0xFF161A22)
+        )
+    }
+}
+
 @Composable
 fun HomeScreen(onDownload: () -> Unit, onConvert: () -> Unit, onGallery: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
