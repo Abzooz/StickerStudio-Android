@@ -66,8 +66,8 @@ import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
-enum class ScreenType { HOME, TELEGRAM_DOWNLOAD, GALLERY, FOLDER_GRID, SINGLE_VIEWER, EDITOR, SETTINGS }
-enum class BrowserMode { VIEW_FOLDER, PICK_DEST_COPY, PICK_DEST_MOVE, PICK_SETTING_FOLDER, PICK_EDITOR_SAVE_COPY, PICK_CONVERT_JSON_FOLDER }
+enum class ScreenType { HOME, TELEGRAM_DOWNLOAD, GALLERY, FOLDER_GRID, SINGLE_VIEWER, EDITOR, SETTINGS, CONVERT }
+enum class BrowserMode { VIEW_FOLDER, PICK_DEST_COPY, PICK_DEST_MOVE, PICK_SETTING_FOLDER, PICK_EDITOR_SAVE_COPY, PICK_CONVERT_JSON_FOLDER, PICK_CONVERT_FOLDER }
 
 @Composable
 fun AppNavigation(onFinishApp: () -> Unit) {
