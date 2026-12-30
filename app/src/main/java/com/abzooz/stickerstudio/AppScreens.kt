@@ -3,6 +3,7 @@ package com.abzooz.stickerstudio
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import androidx.documentfile.provider.DocumentFile
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -64,6 +65,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 
 enum class ScreenType { HOME, TELEGRAM_DOWNLOAD, GALLERY, FOLDER_GRID, SINGLE_VIEWER, EDITOR, SETTINGS, CONVERT }
@@ -129,6 +131,129 @@ fun AppNavigation(onFinishApp: () -> Unit) {
         scope.launch {
             try { toast("تم التحويل وحفظ الملف: ${StickerConverter.convertPickedUriAndSave(context, uri, dest)}") }
             catch (e: Exception) { toast(e.message ?: "تعذر تحويل الملف") }
+        }
+    }
+
+    // حالات شاشة التحويل من مجلد
+    var isFolderConvertingActive by remember { mutableStateOf(false) }
+    var convertProgress by remember { mutableIntStateOf(0) }
+    var convertStatusText by remember { mutableStateOf("اختر مجلداً لبدء التحويل") }
+    var convertLogs by remember { mutableStateOf<List<LogEntry>>(emptyList()) }
+    var convertOk by remember { mutableIntStateOf(0) }
+    var convertFail by remember { mutableIntStateOf(0) }
+    var convertJob by remember { mutableStateOf<Job?>(null) }
+
+    fun startFolderConversion(folderPath: String, isUri: Boolean) {
+        convertJob?.cancel()
+        convertJob = scope.launch {
+            isFolderConvertingActive = true
+            convertProgress = 0
+            convertOk = 0
+            convertFail = 0
+            convertLogs = emptyList()
+            convertStatusText = "جاري فحص المجلد..."
+
+            try {
+                val filesToConvert: List<StickerFileItem> = if (isUri) {
+                    val doc = DocumentFile.fromTreeUri(context, Uri.parse(folderPath))
+                    doc?.listFiles()?.filter {
+                        val n = it.name?.lowercase() ?: ""
+                        !it.isDirectory && (n.endsWith(".json") || n.endsWith(".tgs"))
+                    }?.map {
+                        StickerFileItem(it.name ?: "sticker", it.uri.toString(), true, it.length(), it.lastModified())
+                    } ?: emptyList()
+                } else {
+                    val dir = File(folderPath)
+                    dir.listFiles()?.filter {
+                        val n = it.name.lowercase()
+                        it.isFile && (n.endsWith(".json") || n.endsWith(".tgs"))
+                    }?.map {
+                        StickerFileItem(it.name, it.absolutePath, false, it.length(), it.lastModified())
+                    } ?: emptyList()
+                }
+
+                if (filesToConvert.isEmpty()) {
+                    convertStatusText = "المجلد لا يحتوي على ملصقات JSON أو TGS"
+                    toast("لم يتم العثور على ملصقات في المجلد")
+                    return@launch
+                }
+
+                val total = filesToConvert.size
+                convertStatusText = "جاري تحويل 0 من $total..."
+                val doneCount = AtomicInteger(0)
+                val okCounter = AtomicInteger(0)
+                val failCounter = AtomicInteger(0)
+                val syncedLogs = Collections.synchronizedList(mutableListOf<LogEntry>())
+                val semaphore = Semaphore(3)
+
+                val destBase = SettingsManager.getFolderPath(context, "folder_edit", "")
+                    .ifBlank { File(Environment.getExternalStorageDirectory(), "Download/StickerStudio_WebP").absolutePath }
+                val folderName = SettingsManager.getFolderDisplayName(folderPath)
+                val finalDest = JsonToWebpConverter.prepareOutputSubFolder(context, destBase, folderName)
+
+                coroutineScope {
+                    val tasks = filesToConvert.map { item ->
+                        async(Dispatchers.Default) {
+                            semaphore.withPermit {
+                                coroutineContext.ensureActive()
+                                val baseName = item.name.substringBeforeLast('.', item.name)
+                                try {
+                                    if (item.name.endsWith(".tgs", ignoreCase = true)) {
+                                        val bytes = if (item.isUri) {
+                                            context.contentResolver.openInputStream(Uri.parse(item.path))?.use { it.readBytes() }
+                                        } else File(item.path).readBytes()
+                                        if (bytes != null) {
+                                            StickerConverter.convertBytesToLottieJson(context, bytes, item.name, baseName)
+                                            JsonToWebpConverter.convertUriToWebpAndSave(
+                                                context = context,
+                                                uri = if (item.isUri) Uri.parse(item.path) else Uri.fromFile(File(item.path)),
+                                                destFolder = finalDest,
+                                                outputSize = 512,
+                                                quality = webpQuality,
+                                                fps = webpFps
+                                            )
+                                            okCounter.incrementAndGet()
+                                            syncedLogs.add(LogEntry("$baseName.webp", true))
+                                        } else throw IllegalStateException("خطأ قراءة")
+                                    } else {
+                                        JsonToWebpConverter.convertStickerItemToWebp(
+                                            context = context,
+                                            item = item,
+                                            destFolder = finalDest,
+                                            outputSize = 512,
+                                            quality = webpQuality,
+                                            fps = webpFps
+                                        )
+                                        okCounter.incrementAndGet()
+                                        syncedLogs.add(LogEntry("$baseName.webp", true))
+                                    }
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (_: Exception) {
+                                    failCounter.incrementAndGet()
+                                    syncedLogs.add(LogEntry(item.name, false))
+                                } finally {
+                                    val curDone = doneCount.incrementAndGet()
+                                    convertProgress = ((curDone * 100) / total.coerceAtLeast(1)).coerceIn(0, 100)
+                                    convertOk = okCounter.get()
+                                    convertFail = failCounter.get()
+                                    convertLogs = synchronized(syncedLogs) { syncedLogs.toList() }
+                                    convertStatusText = "جاري تحويل $curDone من $total ملصق..."
+                                }
+                            }
+                        }
+                    }
+                    tasks.awaitAll()
+                }
+                convertStatusText = "اكتمل التحويل (نجح $convertOk · فشل $convertFail)"
+                toast("اكتمل التحويل: نجح $convertOk من $total")
+            } catch (ce: CancellationException) {
+                convertStatusText = "تم إيقاف التحويل"
+                throw ce
+            } finally {
+                isFolderConvertingActive = false
+                convertJob = null
+            }
         }
     }
 
