@@ -519,6 +519,9 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                                     pendingWebpUris = emptyList()
                                     if (selectedUris.isNotEmpty()) startWebpConversion(selectedUris, chosen)
                                 }
+                                BrowserMode.PICK_CONVERT_FOLDER -> {
+                                    startFolderConversion(chosen, isUri)
+                                }
                             }
                         }
                     }
