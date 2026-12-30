@@ -366,7 +366,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                     when (screen) {
                         ScreenType.HOME -> HomeScreen(
                             onDownload = { navStack.add(ScreenType.TELEGRAM_DOWNLOAD) },
-                            onConvert = { showConvertDialog = true },
+                            onConvert = { navStack.add(ScreenType.CONVERT) },
                             onGallery = { navStack.add(ScreenType.GALLERY) }
                         )
                         ScreenType.TELEGRAM_DOWNLOAD -> TelegramDownloadScreen(toast)
@@ -419,6 +419,22 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                         ScreenType.SETTINGS -> SettingsScreen(settingsReload, toast) { k ->
                             pendingSettingKey = k; browserMode = BrowserMode.PICK_SETTING_FOLDER; browserOpen = true
                         }
+                        ScreenType.CONVERT -> ConvertStickersScreen(
+                            isConverting = isFolderConvertingActive,
+                            progress = convertProgress,
+                            statusText = convertStatusText,
+                            logs = convertLogs,
+                            okCount = convertOk,
+                            failCount = convertFail,
+                            quality = webpQuality,
+                            fps = webpFps,
+                            onQualityChange = { webpQuality = it },
+                            onFpsChange = { webpFps = it },
+                            onPickFolderClick = {
+                                browserMode = BrowserMode.PICK_CONVERT_FOLDER
+                                browserOpen = true
+                            }
+                        )
                     }
 
                     val title = when (screen) {
@@ -428,6 +444,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                         ScreenType.SINGLE_VIEWER -> currentViewerTitle.ifBlank { "عرض الملصق" }
                         ScreenType.EDITOR -> editorItem?.name ?: "المحرر"
                         ScreenType.SETTINGS -> "الإعدادات"
+                        ScreenType.CONVERT -> "تحويل الملصقات"
                         ScreenType.HOME -> ""
                     }
                     if (title.isNotEmpty()) {
