@@ -1,6 +1,6 @@
 workflows:
   stickerstudio-android:
-    name: StickerStudio Android APK
+    name: StickerStudio Android Release APK
     max_build_duration: 60
     instance_type: mac_mini_m2
 
@@ -13,7 +13,7 @@ workflows:
         script: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
 
-      - name: Build Signed Release APK
+      - name: Build Signed Release APK Only
         script: |
           set -e
           if [ -z "$CM_KEYSTORE_PATH" ] || [ ! -f "$CM_KEYSTORE_PATH" ]; then
@@ -37,4 +37,4 @@ workflows:
           ./gradlew --no-daemon assembleRelease
 
     artifacts:
-      - app/build/outputs/**/*.apk
+      - app/build/outputs/apk/release/**/*.apk
