@@ -142,6 +142,8 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     var convertOk by remember { mutableIntStateOf(0) }
     var convertFail by remember { mutableIntStateOf(0) }
     var convertJob by remember { mutableStateOf<Job?>(null) }
+    var webpQuality by remember { mutableIntStateOf(60) }
+    var webpFps by remember { mutableIntStateOf(18) }
 
     fun startFolderConversion(folderPath: String, isUri: Boolean) {
         convertJob?.cancel()
@@ -258,8 +260,6 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     }
 
     var showConvertDialog by remember { mutableStateOf(false) }
-    var webpQuality by remember { mutableIntStateOf(60) }
-    var webpFps by remember { mutableIntStateOf(18) }
     var convertingLabel by remember { mutableStateOf<String?>(null) }
     var convertingProgress by remember { mutableFloatStateOf(0f) }
     var isConvertingActive by remember { mutableStateOf(false) }
@@ -858,7 +858,7 @@ fun ConvertStickersScreen(
                 LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                     items(logs) { e ->
                         Text(
-                            text = "\${if (e.success) "✓" else "✕"} \${e.label}",
+                            text = "${if (e.success) "✓" else "✕"} ${e.label}",
                             fontSize = 11.sp,
                             color = if (e.success) SuccessGreen else ErrorPink,
                             maxLines = 1,
