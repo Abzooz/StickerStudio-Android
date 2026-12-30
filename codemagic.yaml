@@ -1,4 +1,3 @@
-
 workflows:
   stickerstudio-android:
     name: StickerStudio Android APK
@@ -10,10 +9,29 @@ workflows:
         script: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/local.properties"
 
-      - name: Build Debug APK
+      - name: Configure Android signing
+        script: |
+          set -e
+          if [ -z "$CM_KEYSTORE_PATH" ] || [ ! -f "$CM_KEYSTORE_PATH" ]; then
+            echo "Android keystore is missing. Check the Code signing identities settings in Codemagic."
+            exit 1
+          fi
+          export ANDROID_KEYSTORE_PATH="$CM_KEYSTORE_PATH"
+          export ANDROID_KEYSTORE_PASSWORD="$CM_KEYSTORE_PASSWORD"
+          export ANDROID_KEY_ALIAS="$CM_KEY_ALIAS"
+          export ANDROID_KEY_PASSWORD="$CM_KEY_PASSWORD"
+          for name in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            eval "value=\$$name"
+            if [ -z "$value" ]; then
+              echo "Missing signing value: $name. Check the Codemagic code signing configuration."
+              exit 1
+            fi
+          done
+
+      - name: Build Release APK
         script: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon assembleRelease
 
     artifacts:
       - app/build/outputs/**/*.apk
