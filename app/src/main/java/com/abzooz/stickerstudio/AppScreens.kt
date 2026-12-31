@@ -85,6 +85,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     var viewerItems by remember { mutableStateOf<List<StickerFileItem>>(emptyList()) }
     val folderGridState = rememberLazyGridState()
     val folderListState = rememberLazyListState()
+    val folderItemsState = remember { mutableStateOf<List<StickerFileItem>>(emptyList()) }
     var viewerStartIdx by remember { mutableIntStateOf(0) }
     var currentViewerTitle by remember { mutableStateOf("") }
     var editorItem by remember { mutableStateOf<StickerFileItem?>(null) }
@@ -396,6 +397,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                             folderPath = currentFolder,
                             isFavoritesMode = isFavGrid,
                             reloadTick = gridReload,
+                            itemsState = folderItemsState,
                             gridState = folderGridState,
                             listState = folderListState,
                             onToast = toast,
@@ -1425,6 +1427,7 @@ fun FolderGridScreen(
     folderPath: String,
     isFavoritesMode: Boolean,
     reloadTick: Int,
+    itemsState: MutableState<List<StickerFileItem>>,
     gridState: LazyGridState,
     listState: LazyListState,
     onToast: (String) -> Unit,
@@ -1433,7 +1436,7 @@ fun FolderGridScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var rawItems by remember { mutableStateOf<List<StickerFileItem>>(emptyList()) }
+    var rawItems by itemsState
     var sortMode by remember { mutableStateOf(SettingsManager.getSortMode(context)) }
     var viewMode by remember { mutableStateOf(SettingsManager.getViewMode(context)) }
     var cols by remember { mutableIntStateOf(SettingsManager.getGridCols(context)) }
@@ -1839,7 +1842,7 @@ fun SingleViewerScreen(
     var delDlg by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().padding(top = 76.dp, start = 12.dp, end = 12.dp, bottom = 38.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Card(Modifier.weight(1f).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0x700A0E14)), shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, Color(0x33FFE096))) {
+        Card(Modifier.weight(0.65f).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0x700A0E14)), shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, Color(0x33FFE096))) {
             Box(Modifier.fillMaxSize()) {
                 HorizontalPager(pager, modifier = Modifier.fillMaxSize()) { page ->
                     val it = items[page]
