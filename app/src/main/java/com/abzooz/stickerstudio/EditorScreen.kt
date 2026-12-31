@@ -151,7 +151,7 @@ fun EditorScreen(
                 IconButton(
                     onClick = { if (engine.undo()) { sync(); onToast("تم التراجع") } },
                     enabled = engine.canUndo,
-                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(Color(0x33FFFFFF))
+                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x33FFFFFF))
                 ) { Icon(Icons.Default.Undo, null, tint = if (engine.canUndo) Color.White else Color.Gray) }
 
                 Checkbox(checked = isLoop, onCheckedChange = { isLoop = it }, modifier = Modifier.size(28.dp))
