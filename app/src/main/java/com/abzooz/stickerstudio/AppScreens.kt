@@ -1473,6 +1473,19 @@ fun FolderGridScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            AnimatedVisibility(
+                visible = selected.isNotEmpty(),
+                enter = fadeIn() + expandHorizontally(),
+                exit = fadeOut() + shrinkHorizontally()
+            ) {
+                IconButton(
+                    onClick = { selected = emptySet() },
+                    modifier = Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)
+                ) {
+                    Icon(Icons.Default.Close, null, tint = Color.White, modifier = Modifier.size(19.dp))
+                }
+            }
+
             Text("${filtered.size} JSON", color = Color(0xFF9FF7E8), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 2.dp))
 
             Box(
@@ -1554,7 +1567,6 @@ fun FolderGridScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                IconButton({ selected = emptySet() }, Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)) { Icon(Icons.Default.Close, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
                 Text("${selected.size}/${filtered.size}", color = Color(0xFF9FF7E8), fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 2.dp))
                 IconButton({ selected = if (filtered.all { selected.contains(it.path) }) emptySet() else filtered.map { it.path }.toSet() }, Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)) { Icon(Icons.Default.SelectAll, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
                 IconButton({ FileOperations.shareItems(context, filtered.filter { selected.contains(it.path) }) }, Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)) { Icon(Icons.Default.Share, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
