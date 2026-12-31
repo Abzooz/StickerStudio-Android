@@ -1465,17 +1465,18 @@ fun FolderGridScreen(
         Row(
             Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .clip(RoundedCornerShape(14.dp))
                 .background(DarkGlassBackground)
                 .border(1.dp, Color(0x30FFE096), RoundedCornerShape(14.dp))
-                .padding(6.dp),
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("${filtered.size} JSON", color = Color(0xFF9FF7E8), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 6.dp))
+            Text("${filtered.size} JSON", color = Color(0xFF9FF7E8), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 2.dp))
 
             Box(
-                Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(TealGradient).pointerInput(viewMode) {
+                Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient).pointerInput(viewMode) {
                     awaitEachGesture {
                         awaitFirstDown()
                         var longFired = false
@@ -1495,10 +1496,10 @@ fun FolderGridScreen(
                     }
                 },
                 contentAlignment = Alignment.Center
-            ) { Icon(if (viewMode == "grid") Icons.Default.ViewList else Icons.Default.GridView, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+            ) { Icon(if (viewMode == "grid") Icons.Default.ViewList else Icons.Default.GridView, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
 
-            IconButton({ sortMenuOpen = false; searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" }, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(TealGradient)) {
-                Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            IconButton({ sortMenuOpen = false; searchOpen = !searchOpen; if (!searchOpen) searchQuery = "" }, Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)) {
+                Icon(Icons.Default.Search, null, tint = Color.White, modifier = Modifier.size(19.dp))
             }
 
             IconButton(
@@ -1514,12 +1515,12 @@ fun FolderGridScreen(
                         onToast(if (folderFav) "تم اضافة المجلد للمفضلة" else "تمت إزالة المجلد من المفضلة")
                     }
                 },
-                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(TealGradient)
-            ) { Icon(Icons.Default.Star, null, tint = if (currentSelected.isEmpty() && folderFav) GoldStarColor else Color.White, modifier = Modifier.size(18.dp)) }
+                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)
+            ) { Icon(Icons.Default.Star, null, tint = if (currentSelected.isEmpty() && folderFav) GoldStarColor else Color.White, modifier = Modifier.size(19.dp)) }
 
             Box {
-                IconButton({ if (searchOpen) { searchOpen = false; searchQuery = "" }; sortMenuOpen = !sortMenuOpen }, Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(TealGradient)) {
-                    Icon(Icons.Default.SwapVert, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                IconButton({ if (searchOpen) { searchOpen = false; searchQuery = "" }; sortMenuOpen = !sortMenuOpen }, Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)) {
+                    Icon(Icons.Default.SwapVert, null, tint = Color.White, modifier = Modifier.size(19.dp))
                 }
                 DropdownMenu(sortMenuOpen, { sortMenuOpen = false }, Modifier.background(Color(0xFF141820))) {
                     listOf(
