@@ -1513,24 +1513,25 @@ fun FolderGridScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xEE0C222A))
                     .border(1.dp, Color(0xFF00D4B4), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                IconButton({ selected = emptySet() }, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(TealGradient)) { Icon(Icons.Default.Close, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
-                Text("${selected.size}/${filtered.size}", color = Color(0xFF9FF7E8), fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1f).padding(horizontal = 2.dp))
-                IconButton({ selected = if (filtered.all { selected.contains(it.path) }) emptySet() else filtered.map { it.path }.toSet() }, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(TealGradient)) { Icon(Icons.Default.SelectAll, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
-                IconButton({ FileOperations.shareItems(context, filtered.filter { selected.contains(it.path) }) }, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(TealGradient)) { Icon(Icons.Default.Share, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                IconButton({ selected = emptySet() }, Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)) { Icon(Icons.Default.Close, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
+                Text("${selected.size}/${filtered.size}", color = Color(0xFF9FF7E8), fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 2.dp))
+                IconButton({ selected = if (filtered.all { selected.contains(it.path) }) emptySet() else filtered.map { it.path }.toSet() }, Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)) { Icon(Icons.Default.SelectAll, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
+                IconButton({ FileOperations.shareItems(context, filtered.filter { selected.contains(it.path) }) }, Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)) { Icon(Icons.Default.Share, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
                 IconButton({
                     val idxs = filtered.mapIndexedNotNull { i, it -> if (selected.contains(it.path)) i else null }
                     if (idxs.size >= 2) { selected = (idxs.min()..idxs.max()).map { filtered[it].path }.toSet() } else onToast("حدد ملصقين أولاً")
-                }, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(TealGradient)) { Icon(Icons.Default.SwapHoriz, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
-                IconButton({ onRequestFolderPicker(BrowserMode.PICK_DEST_MOVE, filtered.filter { selected.contains(it.path) }); selected = emptySet() }, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(TealGradient)) { Icon(Icons.Default.DriveFileMove, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
-                IconButton({ onRequestFolderPicker(BrowserMode.PICK_DEST_COPY, filtered.filter { selected.contains(it.path) }); selected = emptySet() }, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(TealGradient)) { Icon(Icons.Default.ContentCopy, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
-                IconButton({ delConfirm = true }, Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(TealGradient)) { Icon(Icons.Default.Delete, null, tint = Color.White, modifier = Modifier.size(16.dp)) }
+                }, Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)) { Icon(Icons.Default.SwapHoriz, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
+                IconButton({ onRequestFolderPicker(BrowserMode.PICK_DEST_MOVE, filtered.filter { selected.contains(it.path) }); selected = emptySet() }, Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)) { Icon(Icons.Default.DriveFileMove, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
+                IconButton({ onRequestFolderPicker(BrowserMode.PICK_DEST_COPY, filtered.filter { selected.contains(it.path) }); selected = emptySet() }, Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)) { Icon(Icons.Default.ContentCopy, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
+                IconButton({ delConfirm = true }, Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)).background(TealGradient)) { Icon(Icons.Default.Delete, null, tint = Color.White, modifier = Modifier.size(19.dp)) }
             }
         }
 
