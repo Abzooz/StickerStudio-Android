@@ -484,9 +484,21 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                             browserOpen = false
                             when (browserMode) {
                                 BrowserMode.VIEW_FOLDER -> {
-                                    SettingsManager.addViewedFolder(context, ViewedFolderEntry(SettingsManager.getFolderDisplayName(chosen), chosen, isUri))
-                                    isFavGrid = false; currentFolder = chosen
-                                    if (navStack.lastOrNull() != ScreenType.FOLDER_GRID) navStack.add(ScreenType.FOLDER_GRID) else gridReload++
+                                    val hasJsonStickers = if (isUri) {
+                                        DocumentFile.fromTreeUri(context, Uri.parse(chosen))
+                                            ?.listFiles()
+                                            ?.any { it.isFile && (it.name?.endsWith(".json", ignoreCase = true) == true) } == true
+                                    } else {
+                                        File(chosen).listFiles()
+                                            ?.any { it.isFile && it.extension.equals("json", ignoreCase = true) } == true
+                                    }
+                                    if (!hasJsonStickers) {
+                                        toast("لا توجد ملصقات JSON لعرضها في هذا المجلد")
+                                    } else {
+                                        SettingsManager.addViewedFolder(context, ViewedFolderEntry(SettingsManager.getFolderDisplayName(chosen), chosen, isUri))
+                                        isFavGrid = false; currentFolder = chosen
+                                        if (navStack.lastOrNull() != ScreenType.FOLDER_GRID) navStack.add(ScreenType.FOLDER_GRID) else gridReload++
+                                    }
                                 }
                                 BrowserMode.PICK_DEST_COPY -> scope.launch {
                                     val n = FileOperations.copyFilesFast(context, pendingOpItems, chosen)
