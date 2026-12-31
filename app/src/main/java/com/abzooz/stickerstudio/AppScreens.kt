@@ -125,9 +125,8 @@ fun AppNavigation(onFinishApp: () -> Unit) {
 
     val convertPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val dest = SettingsManager.getFolderPath(context, "folder_edit", "")
-            .ifBlank { SettingsManager.getFolderPath(context, "folder_json", "") }
-            .ifBlank { File(Environment.getExternalStorageDirectory(), "Download/StickerStudio").absolutePath }
+        val dest = SettingsManager.getFolderPath(context, "folder_convert", "")
+            .ifBlank { File(Environment.getExternalStorageDirectory(), "Download/StickerStudio_Converted").absolutePath }
         scope.launch {
             try { toast("تم التحويل وحفظ الملف: ${StickerConverter.convertPickedUriAndSave(context, uri, dest)}") }
             catch (e: Exception) { toast(e.message ?: "تعذر تحويل الملف") }
@@ -188,7 +187,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                 val syncedLogs = Collections.synchronizedList(mutableListOf<LogEntry>())
                 val semaphore = Semaphore(3)
 
-                val destBase = SettingsManager.getFolderPath(context, "folder_edit", "")
+                val destBase = SettingsManager.getFolderPath(context, "folder_convert", "")
                     .ifBlank { File(Environment.getExternalStorageDirectory(), "Download/StickerStudio_WebP").absolutePath }
                 val folderName = SettingsManager.getFolderDisplayName(folderPath)
                 val finalDest = JsonToWebpConverter.prepareOutputSubFolder(context, destBase, folderName)
@@ -1780,6 +1779,7 @@ fun SettingsScreen(reloadTick: Int, onToast: (String) -> Unit, onPickFolderReque
     var jsonF by remember(reloadTick) { mutableStateOf(SettingsManager.getFolderDisplayName(SettingsManager.getFolderPath(context, "folder_json", ""))) }
     var logsF by remember(reloadTick) { mutableStateOf(SettingsManager.getFolderDisplayName(SettingsManager.getFolderPath(context, "folder_logs", ""))) }
     var editF by remember(reloadTick) { mutableStateOf(SettingsManager.getFolderDisplayName(SettingsManager.getFolderPath(context, "folder_edit", ""))) }
+    var convertF by remember(reloadTick) { mutableStateOf(SettingsManager.getFolderDisplayName(SettingsManager.getFolderPath(context, "folder_convert", ""))) }
     var showSort by remember { mutableStateOf(false) }
     var showToken by remember { mutableStateOf(false) }
     var tokenDraft by remember { mutableStateOf("") }
@@ -1799,6 +1799,7 @@ fun SettingsScreen(reloadTick: Int, onToast: (String) -> Unit, onPickFolderReque
         SettingRowCard("مجلد حفظ حزم JSON", Icons.Default.AutoAwesome, jsonF) { onPickFolderRequest("folder_json") }
         SettingRowCard("مجلد حفظ السجلات", Icons.Default.Description, logsF) { onPickFolderRequest("folder_logs") }
         SettingRowCard("مجلد حفظ التحرير", Icons.Default.ColorLens, editF) { onPickFolderRequest("folder_edit") }
+        SettingRowCard("مجلد حفظ التحويل", Icons.Default.Autorenew, convertF) { onPickFolderRequest("folder_convert") }
     }
 
     if (showSort) {
