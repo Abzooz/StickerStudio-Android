@@ -17,11 +17,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -80,6 +82,8 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     var currentFolder by remember { mutableStateOf("") }
     var isFavGrid by remember { mutableStateOf(false) }
     var viewerItems by remember { mutableStateOf<List<StickerFileItem>>(emptyList()) }
+    val folderGridState = rememberLazyGridState()
+    val folderListState = rememberLazyListState()
     var viewerStartIdx by remember { mutableIntStateOf(0) }
     var currentViewerTitle by remember { mutableStateOf("") }
     var editorItem by remember { mutableStateOf<StickerFileItem?>(null) }
@@ -391,6 +395,8 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                             folderPath = currentFolder,
                             isFavoritesMode = isFavGrid,
                             reloadTick = gridReload,
+                            gridState = folderGridState,
+                            listState = folderListState,
                             onToast = toast,
                             onOpenSticker = { items, idx ->
                                 viewerItems = items; viewerStartIdx = idx
@@ -1418,6 +1424,8 @@ fun FolderGridScreen(
     folderPath: String,
     isFavoritesMode: Boolean,
     reloadTick: Int,
+    gridState: LazyGridState,
+    listState: LazyListState,
     onToast: (String) -> Unit,
     onOpenSticker: (List<StickerFileItem>, Int) -> Unit,
     onRequestFolderPicker: (BrowserMode, List<StickerFileItem>) -> Unit
@@ -1462,8 +1470,6 @@ fun FolderGridScreen(
 
     fun closeOverlays() { sortMenuOpen = false; if (searchOpen) { searchOpen = false; searchQuery = "" } }
 
-    val gridState = rememberLazyGridState()
-    val listState = rememberLazyListState()
     var visibleStickerIndices by remember { mutableStateOf<List<Int>>(emptyList()) }
 
     LaunchedEffect(viewMode, gridState, listState) {
