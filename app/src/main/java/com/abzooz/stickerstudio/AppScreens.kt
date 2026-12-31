@@ -1789,7 +1789,7 @@ fun SingleViewerScreen(
     var fav by remember(cur.path) { mutableStateOf(FavoritesManager.isStickerFavorite(context, cur.name)) }
     var delDlg by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(top = 76.dp, start = 12.dp, end = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().padding(top = 76.dp, start = 12.dp, end = 12.dp, bottom = 38.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Card(Modifier.weight(1f).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0x700A0E14)), shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, Color(0x33FFE096))) {
             Box(Modifier.fillMaxSize()) {
                 HorizontalPager(pager, modifier = Modifier.fillMaxSize()) { page ->
