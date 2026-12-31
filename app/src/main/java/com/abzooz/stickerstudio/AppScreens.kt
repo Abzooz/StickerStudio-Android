@@ -1723,7 +1723,7 @@ fun FolderGridScreen(
                         val info = gridState.layoutInfo
                         val maxIndex = (filtered.size - info.visibleItemsInfo.size).coerceAtLeast(1)
                         ((gridState.firstVisibleItemIndex + gridState.firstVisibleItemScrollOffset.toFloat() /
-                            info.visibleItemsInfo.firstOrNull()?.size?.coerceAtLeast(1)!!.toFloat()) / maxIndex).coerceIn(0f, 1f)
+                            (info.visibleItemsInfo.firstOrNull()?.size?.coerceAtLeast(1) ?: 1).toFloat()) / maxIndex).coerceIn(0f, 1f)
                     } else {
                         val info = listState.layoutInfo
                         val maxIndex = (filtered.size - info.visibleItemsInfo.size).coerceAtLeast(1)
