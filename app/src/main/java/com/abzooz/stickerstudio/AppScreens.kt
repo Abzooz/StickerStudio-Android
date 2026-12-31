@@ -180,6 +180,8 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                 }
 
                 val total = filesToConvert.size
+                val folderName = SettingsManager.getFolderDisplayName(folderPath)
+                FolderConversionNotification.showProgress(context, folderName, 0, total, 0, 0)
                 convertStatusText = "جاري تحويل 0 من $total..."
                 val doneCount = AtomicInteger(0)
                 val okCounter = AtomicInteger(0)
@@ -189,7 +191,6 @@ fun AppNavigation(onFinishApp: () -> Unit) {
 
                 val destBase = SettingsManager.getFolderPath(context, "folder_convert", "")
                     .ifBlank { File(Environment.getExternalStorageDirectory(), "Download/StickerStudio_WebP").absolutePath }
-                val folderName = SettingsManager.getFolderDisplayName(folderPath)
                 val finalDest = JsonToWebpConverter.prepareOutputSubFolder(context, destBase, folderName)
 
                 coroutineScope {
@@ -240,6 +241,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                                     convertFail = failCounter.get()
                                     convertLogs = synchronized(syncedLogs) { syncedLogs.toList() }
                                     convertStatusText = "جاري تحويل $curDone من $total ملصق..."
+                                    FolderConversionNotification.showProgress(context, folderName, curDone, total, okCounter.get(), failCounter.get())
                                 }
                             }
                         }
@@ -247,10 +249,16 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                     tasks.awaitAll()
                 }
                 convertStatusText = "اكتمل التحويل (نجح $convertOk · فشل $convertFail)"
+                FolderConversionNotification.showComplete(context, folderName, total, convertOk, convertFail)
                 toast("اكتمل التحويل: نجح $convertOk من $total")
             } catch (ce: CancellationException) {
                 convertStatusText = "تم إيقاف التحويل"
+                FolderConversionNotification.showCancelled(context)
                 throw ce
+            } catch (e: Exception) {
+                convertStatusText = "تعذر إكمال التحويل"
+                FolderConversionNotification.showFailed(context, e.message ?: "حدث خطأ")
+                toast(e.message ?: "تعذر إكمال التحويل")
             } finally {
                 isFolderConvertingActive = false
                 convertJob = null
