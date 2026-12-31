@@ -1637,9 +1637,10 @@ fun FolderGridScreen(
         }
 
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val availableHeight = maxHeight
             Box(Modifier.fillMaxSize()) {
-            val cellH = if (viewMode == "grid") ((maxHeight - 6.dp * (rows - 1)) / rows).coerceAtLeast(70.dp)
-            else ((maxHeight - 6.dp * (listCount - 1)) / listCount).coerceAtLeast(52.dp)
+            val cellH = if (viewMode == "grid") ((availableHeight - 6.dp * (rows - 1)) / rows).coerceAtLeast(70.dp)
+            else ((availableHeight - 6.dp * (listCount - 1)) / listCount).coerceAtLeast(52.dp)
 
             if (viewMode == "grid") {
                 LazyVerticalGrid(GridCells.Fixed(cols), modifier = Modifier.fillMaxSize(), state = gridState, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1721,21 +1722,21 @@ fun FolderGridScreen(
                 if (showFolderPositionIndicator && filtered.size > 1) {
                     val scrollProgress = if (viewMode == "grid") {
                         val info = gridState.layoutInfo
+                        val itemHeight = (info.visibleItemsInfo.firstOrNull()?.size?.height ?: 1).coerceAtLeast(1)
                         val maxIndex = (filtered.size - info.visibleItemsInfo.size).coerceAtLeast(1)
-                        ((gridState.firstVisibleItemIndex + gridState.firstVisibleItemScrollOffset.toFloat() /
-                            (info.visibleItemsInfo.firstOrNull()?.size?.coerceAtLeast(1) ?: 1).toFloat()) / maxIndex).coerceIn(0f, 1f)
+                        ((gridState.firstVisibleItemIndex + gridState.firstVisibleItemScrollOffset.toFloat() / itemHeight) / maxIndex).coerceIn(0f, 1f)
                     } else {
                         val info = listState.layoutInfo
+                        val itemHeight = (info.visibleItemsInfo.firstOrNull()?.size ?: 1).coerceAtLeast(1)
                         val maxIndex = (filtered.size - info.visibleItemsInfo.size).coerceAtLeast(1)
-                        ((listState.firstVisibleItemIndex + listState.firstVisibleItemScrollOffset.toFloat() /
-                            info.visibleItemsInfo.firstOrNull()?.size?.coerceAtLeast(1)!!.toFloat()) / maxIndex).coerceIn(0f, 1f)
+                        ((listState.firstVisibleItemIndex + listState.firstVisibleItemScrollOffset.toFloat() / itemHeight) / maxIndex).coerceIn(0f, 1f)
                     }
                     val indicatorHeight = 34.dp
                     Box(
                         Modifier
                             .align(Alignment.TopEnd)
                             .padding(end = 1.dp)
-                            .offset(y = (maxHeight - indicatorHeight).coerceAtLeast(0.dp) * scrollProgress)
+                            .offset(y = (availableHeight - indicatorHeight).coerceAtLeast(0.dp) * scrollProgress)
                             .width(3.dp)
                             .height(indicatorHeight)
                             .clip(CircleShape)
