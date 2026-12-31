@@ -136,16 +136,16 @@ fun EditorScreen(
             Row(
                 Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 IconButton(
                     onClick = { scrubbing = false; isPlaying = !isPlaying },
-                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(TealGradient)
+                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(TealGradient)
                 ) { Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White) }
 
                 IconButton(
                     onClick = { isPlaying = false; scrubbing = true; manualP = 0f },
-                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(9.dp)).background(Color(0x33FFFFFF))
+                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x33FFFFFF))
                 ) { Icon(Icons.Default.Stop, null, tint = Color.White) }
 
                 IconButton(
