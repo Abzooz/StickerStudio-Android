@@ -1292,7 +1292,7 @@ fun InternalFileBrowserOverlay(
         ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                    FilterChip(cur.absolutePath == root.absolutePath, { cur = root }, { Text("������ ذاكرة الهاتف", fontSize = 11.sp) })
+                    FilterChip(cur.absolutePath == root.absolutePath, { cur = root }, { Text("📱 ذاكرة الهاتف", fontSize = 11.sp) })
                     FilterChip(cur.name == "Download", { File(root, "Download").takeIf { it.exists() }?.let { cur = it } }, { Text("⬇ Download", fontSize = 11.sp) })
 
                     viewedList.take(6).forEach { vf ->
@@ -1306,11 +1306,11 @@ fun InternalFileBrowserOverlay(
                                     onFolderChosen(vf.path, true)
                                 }
                             },
-                            label = { Text("������ ${vf.name}", fontSize = 11.sp, maxLines = 1) }
+                            label = { Text("📁 ${vf.name}", fontSize = 11.sp, maxLines = 1) }
                         )
                     }
 
-                    FilterChip(false, { safPicker.launch(null) }, { Text("������ متصفح النظام", fontSize = 11.sp, color = GoldStarColor) })
+                    FilterChip(false, { safPicker.launch(null) }, { Text("📂 متصفح النظام", fontSize = 11.sp, color = GoldStarColor) })
                 }
 
                 Row(
