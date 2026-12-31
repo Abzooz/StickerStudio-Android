@@ -65,6 +65,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
@@ -1471,6 +1472,20 @@ fun FolderGridScreen(
     fun closeOverlays() { sortMenuOpen = false; if (searchOpen) { searchOpen = false; searchQuery = "" } }
 
     var visibleStickerIndices by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var showFolderPositionIndicator by remember { mutableStateOf(false) }
+
+    LaunchedEffect(viewMode, gridState, listState) {
+        snapshotFlow {
+            if (viewMode == "grid") gridState.isScrollInProgress else listState.isScrollInProgress
+        }.collectLatest { scrolling ->
+            if (scrolling) {
+                showFolderPositionIndicator = true
+            } else {
+                delay(700)
+                showFolderPositionIndicator = false
+            }
+        }
+    }
 
     LaunchedEffect(viewMode, gridState, listState) {
         snapshotFlow {
@@ -1622,6 +1637,7 @@ fun FolderGridScreen(
         }
 
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            Box(Modifier.fillMaxSize()) {
             val cellH = if (viewMode == "grid") ((maxHeight - 6.dp * (rows - 1)) / rows).coerceAtLeast(70.dp)
             else ((maxHeight - 6.dp * (listCount - 1)) / listCount).coerceAtLeast(52.dp)
 
@@ -1699,6 +1715,32 @@ fun FolderGridScreen(
                             }
                         }
                     }
+                }
+            }
+
+                if (showFolderPositionIndicator && filtered.size > 1) {
+                    val scrollProgress = if (viewMode == "grid") {
+                        val info = gridState.layoutInfo
+                        val maxIndex = (filtered.size - info.visibleItemsInfo.size).coerceAtLeast(1)
+                        ((gridState.firstVisibleItemIndex + gridState.firstVisibleItemScrollOffset.toFloat() /
+                            info.visibleItemsInfo.firstOrNull()?.size?.coerceAtLeast(1)!!.toFloat()) / maxIndex).coerceIn(0f, 1f)
+                    } else {
+                        val info = listState.layoutInfo
+                        val maxIndex = (filtered.size - info.visibleItemsInfo.size).coerceAtLeast(1)
+                        ((listState.firstVisibleItemIndex + listState.firstVisibleItemScrollOffset.toFloat() /
+                            info.visibleItemsInfo.firstOrNull()?.size?.coerceAtLeast(1)!!.toFloat()) / maxIndex).coerceIn(0f, 1f)
+                    }
+                    val indicatorHeight = 34.dp
+                    Box(
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(end = 1.dp)
+                            .offset(y = (maxHeight - indicatorHeight).coerceAtLeast(0.dp) * scrollProgress)
+                            .width(3.dp)
+                            .height(indicatorHeight)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFFD54F))
+                    )
                 }
             }
         }
