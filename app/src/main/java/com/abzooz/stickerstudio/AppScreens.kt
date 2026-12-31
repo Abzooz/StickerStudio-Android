@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -1461,6 +1462,34 @@ fun FolderGridScreen(
 
     fun closeOverlays() { sortMenuOpen = false; if (searchOpen) { searchOpen = false; searchQuery = "" } }
 
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    val activeRange by remember(viewMode, filtered, gridState, listState) {
+        derivedStateOf {
+            val visible = if (viewMode == "grid") {
+                gridState.layoutInfo.visibleItemsInfo.map { it.index }
+            } else {
+                listState.layoutInfo.visibleItemsInfo.map { it.index }
+            }
+            if (visible.isEmpty() || filtered.isEmpty()) {
+                0..(filtered.size.coerceAtMost(40) - 1)
+            } else {
+                val first = visible.minOrNull() ?: 0
+                val last = visible.maxOrNull() ?: first
+                var rangeStart = (first - 10).coerceAtLeast(0)
+                var rangeEnd = (last + 10).coerceAtMost(filtered.lastIndex)
+                if (rangeEnd - rangeStart + 1 > 40) {
+                    rangeEnd = rangeStart + 39
+                    if (rangeEnd > filtered.lastIndex) {
+                        rangeEnd = filtered.lastIndex
+                        rangeStart = (rangeEnd - 39).coerceAtLeast(0)
+                    }
+                }
+                rangeStart..rangeEnd
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(top = 74.dp, start = 10.dp, end = 10.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Row(
             Modifier
@@ -1585,7 +1614,7 @@ fun FolderGridScreen(
             else ((maxHeight - 6.dp * (listCount - 1)) / listCount).coerceAtLeast(52.dp)
 
             if (viewMode == "grid") {
-                LazyVerticalGrid(GridCells.Fixed(cols), modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyVerticalGrid(GridCells.Fixed(cols), modifier = Modifier.fillMaxSize(), state = gridState, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(filtered, key = { _, it -> it.path }) { idx, item ->
                         val isSel = selected.contains(item.path)
                         Card(
@@ -1614,7 +1643,7 @@ fun FolderGridScreen(
                         ) {
                             Column(Modifier.fillMaxSize()) {
                                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    StickerThumbnail(item)
+                                    StickerThumbnail(item, isActive = idx in activeRange)
                                     if (isSel) Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF00E5C3), modifier = Modifier.align(Alignment.TopStart).padding(3.dp).size(18.dp))
                                     if (favNames.contains(item.name)) Text("★", color = GoldStarColor, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopEnd).padding(3.dp))
                                 }
@@ -1624,7 +1653,7 @@ fun FolderGridScreen(
                     }
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LazyColumn(Modifier.fillMaxSize(), state = listState, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(filtered, key = { _, it -> it.path }) { idx, item ->
                         val isSel = selected.contains(item.path)
                         Card(
@@ -1652,7 +1681,7 @@ fun FolderGridScreen(
                             colors = CardDefaults.cardColors(containerColor = CardGlassBackground)
                         ) {
                             Row(Modifier.fillMaxSize().padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Box(Modifier.fillMaxHeight().aspectRatio(1f), contentAlignment = Alignment.Center) { StickerThumbnail(item) }
+                                Box(Modifier.fillMaxHeight().aspectRatio(1f), contentAlignment = Alignment.Center) { StickerThumbnail(item, isActive = idx in activeRange) }
                                 Text(item.name, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 if (favNames.contains(item.name)) Text("★", color = GoldStarColor, fontSize = 16.sp)
                             }
@@ -1718,7 +1747,7 @@ fun FolderGridScreen(
 }
 
 @Composable
-private fun StickerThumbnail(item: StickerFileItem) {
+private fun StickerThumbnail(item: StickerFileItem, isActive: Boolean) {
     val context = LocalContext.current
     var jsonStr by remember(item.path) { mutableStateOf<String?>(null) }
     LaunchedEffect(item.path) { if (item.isUri) jsonStr = FileOperations.readText(context, item) }
@@ -1727,7 +1756,7 @@ private fun StickerThumbnail(item: StickerFileItem) {
         else LottieCompositionSpec.JsonString(jsonStr ?: "{}")
     )
     if (comp != null) {
-        LottieAnimation(comp, iterations = 1, modifier = Modifier.fillMaxSize(0.92f))
+        LottieAnimation(comp, iterations = LottieConstants.IterateForever, isPlaying = isActive, modifier = Modifier.fillMaxSize(0.92f))
     } else {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color(0xFF00D4B4))
