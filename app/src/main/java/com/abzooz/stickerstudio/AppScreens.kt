@@ -824,38 +824,23 @@ fun ConvertStickersScreen(
             border = BorderStroke(1.dp, Color(0x33FFE096))
         ) {
             Row(
-                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // الدائرة الخضراء للنسبة المئوية
-                Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.fillMaxSize()) {
-                        drawCircle(Color(0xFF1B2B3E), style = Stroke(5.dp.toPx()))
-                        drawArc(
-                            Color(0xFF00E5C3),
-                            -90f,
-                            (progress / 100f) * 360f,
-                            false,
-                            style = Stroke(5.5.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                    }
-                    Text("$progress%", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
-                }
-
-                // الخط الأخضر للتقدم مع ملصق الركض والنص
+                // شريط التقدم بنفس ترتيب وأبعاد شاشة التحميل
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    BoxWithConstraints(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
+                    BoxWithConstraints(Modifier.fillMaxWidth().height(26.dp), contentAlignment = Alignment.CenterStart) {
                         LinearProgressIndicator(
                             progress = { progress / 100f },
-                            modifier = Modifier.fillMaxWidth().height(14.dp).clip(CircleShape),
+                            modifier = Modifier.fillMaxWidth().height(15.dp).clip(CircleShape),
                             color = Color(0xFF00E5C3),
                             trackColor = Color(0x88080C12)
                         )
                         Text(
                             "🏃🏻",
-                            fontSize = 17.sp,
-                            modifier = Modifier.offset(x = (maxWidth - 20.dp) * (progress / 100f))
+                            fontSize = 19.sp,
+                            modifier = Modifier.offset(x = (maxWidth - 24.dp) * (progress / 100f))
                         )
                     }
                     Text(
@@ -866,6 +851,15 @@ fun ConvertStickersScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                // دائرة النسبة على يسار الشريط مثل شاشة التحميل
+                Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawCircle(Color(0xFF1B2B3E), style = Stroke(5.dp.toPx()))
+                        drawArc(PurpleRingColor, -90f, (progress / 100f) * 360f, false, style = Stroke(5.5.dp.toPx(), cap = StrokeCap.Round))
+                    }
+                    Text("$progress%", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                 }
             }
         }
