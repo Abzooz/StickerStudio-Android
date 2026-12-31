@@ -346,7 +346,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
             runningExitDialog -> runningExitDialog = false
             convertingExitDialog -> convertingExitDialog = false
             browserOpen -> browserOpen = false
-            isConvertingActive -> convertingExitDialog = true
+            isFolderConvertingActive || isConvertingActive -> convertingExitDialog = true
             screen == ScreenType.TELEGRAM_DOWNLOAD && (dlState.isRunning || dlState.queue.any { it.status == QueueItemStatus.WAITING }) -> runningExitDialog = true
             navStack.size > 1 -> navStack.removeAt(navStack.size - 1)
             else -> exitDialog = true
@@ -605,6 +605,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                     }
 
                     if (convertingExitDialog) Dialog({ convertingExitDialog = false }) {
+                        val folderConversion = isFolderConvertingActive
                         Card(
                             Modifier.fillMaxWidth(0.92f),
                             shape = RoundedCornerShape(20.dp),
@@ -613,14 +614,32 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                         ) {
                             Column(Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 Text("عملية تحويل جارية", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                                Text("هناك عملية تحويل ملصقات قيد التنفيذ، هل تريد إيقافها أم المتابعة؟", color = Color(0xFFD7DDF2), fontSize = 13.5.sp, textAlign = TextAlign.Center)
+                                Text(
+                                    if (folderConversion) "تحويل المجلد مستمر. هل تريد إلغاء التحويل أم الرجوع وتركه يكمل في الخلفية؟"
+                                    else "هناك عملية تحويل ملصقات قيد التنفيذ، هل تريد إيقافها أم المتابعة؟",
+                                    color = Color(0xFFD7DDF2), fontSize = 13.5.sp, textAlign = TextAlign.Center
+                                )
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Button({ convertingExitDialog = false }, Modifier.weight(1f).height(46.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C4A7))) {
-                                        Text("متابعة", fontSize = 13.sp)
+                                    Button(
+                                        {
+                                            convertingExitDialog = false
+                                            if (folderConversion && navStack.size > 1) navStack.removeAt(navStack.size - 1)
+                                        },
+                                        Modifier.weight(1f).height(46.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C4A7))
+                                    ) {
+                                        Text(if (folderConversion) "إكمال بالخلفية" else "متابعة", fontSize = 13.sp)
                                     }
                                     Spacer(Modifier.width(12.dp))
-                                    Button({ webpConversionJob?.cancel(); convertingExitDialog = false }, Modifier.weight(1f).height(46.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))) {
-                                        Text("إيقاف التحويل", fontSize = 13.sp)
+                                    Button(
+                                        {
+                                            if (folderConversion) convertJob?.cancel() else webpConversionJob?.cancel()
+                                            convertingExitDialog = false
+                                        },
+                                        Modifier.weight(1f).height(46.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                                    ) {
+                                        Text("إلغاء التحويل", fontSize = 13.sp)
                                     }
                                 }
                             }
