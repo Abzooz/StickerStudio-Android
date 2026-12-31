@@ -1464,29 +1464,35 @@ fun FolderGridScreen(
 
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
-    val activeRange by remember(viewMode, filtered, gridState, listState) {
-        derivedStateOf {
-            val visible = if (viewMode == "grid") {
+    var visibleStickerIndices by remember { mutableStateOf<List<Int>>(emptyList()) }
+
+    LaunchedEffect(viewMode, gridState, listState) {
+        snapshotFlow {
+            if (viewMode == "grid") {
                 gridState.layoutInfo.visibleItemsInfo.map { it.index }
             } else {
                 listState.layoutInfo.visibleItemsInfo.map { it.index }
             }
-            if (visible.isEmpty() || filtered.isEmpty()) {
-                0..(filtered.size.coerceAtMost(40) - 1)
-            } else {
-                val first = visible.minOrNull() ?: 0
-                val last = visible.maxOrNull() ?: first
-                var rangeStart = (first - 10).coerceAtLeast(0)
-                var rangeEnd = (last + 10).coerceAtMost(filtered.lastIndex)
-                if (rangeEnd - rangeStart + 1 > 40) {
-                    rangeEnd = rangeStart + 39
-                    if (rangeEnd > filtered.lastIndex) {
-                        rangeEnd = filtered.lastIndex
-                        rangeStart = (rangeEnd - 39).coerceAtLeast(0)
-                    }
-                }
-                rangeStart..rangeEnd
+        }.collect { visibleStickerIndices = it }
+    }
+
+    val activeRange = remember(viewMode, filtered, visibleStickerIndices) {
+        if (filtered.isEmpty()) {
+            IntRange.EMPTY
+        } else if (visibleStickerIndices.isEmpty()) {
+            0..(filtered.size.coerceAtMost(40) - 1)
+        } else {
+            val first = visibleStickerIndices.minOrNull() ?: 0
+            val last = visibleStickerIndices.maxOrNull() ?: first
+            var rangeStart = (first - 10).coerceAtLeast(0)
+            var rangeEnd = (last + 10).coerceAtMost(filtered.lastIndex)
+            if (rangeEnd - rangeStart + 1 > 40) {
+                val visibleCount = (last - first + 1).coerceAtMost(20)
+                rangeStart = (first - 10).coerceAtLeast(0)
+                rangeEnd = (rangeStart + 39).coerceAtMost(filtered.lastIndex)
+                if (rangeEnd < last) rangeStart = (last - 39).coerceAtLeast(0)
             }
+            rangeStart..rangeEnd
         }
     }
 
