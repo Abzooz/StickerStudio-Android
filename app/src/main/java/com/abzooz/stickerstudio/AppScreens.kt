@@ -1016,37 +1016,52 @@ fun ConvertStickersScreen(
 }
 
 @Composable
-fun HomeScreen(onDownload: () -> Unit, onConvert: () -> Unit, onGallery: () -> Unit, onUseStickers: () -> Unit) {
+fun HomeScreen(
+    onDownload: () -> Unit,
+    onConvert: () -> Unit,
+    onGallery: () -> Unit,
+    onUseStickers: () -> Unit
+) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.widthIn(max = 420.dp).padding(16.dp)
         ) {
-            Box(Modifier.fillMaxWidth(0.88f).height(88.dp).clip(Blob2Shape).background(BlobGradient).clickable { onDownload() }, contentAlignment = Alignment.Center) {
+            // 1. زر تحميل الملصقات
+            Box(Modifier.fillMaxWidth(0.92f).height(80.dp).clip(Blob2Shape).background(BlobGradient).clickable { onDownload() }, contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Icon(Icons.Default.Download, null, tint = Color.White, modifier = Modifier.size(24.dp))
-                    Text("تحميل ملصقات", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                    Text("تحميل ملصقات", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.weight(1f).height(76.dp).clip(Blob2Shape).background(BlobGradient).clickable { onConvert() }, contentAlignment = Alignment.Center) {
+
+            // 2. زرا التحويل والمعرض
+            Row(Modifier.fillMaxWidth(0.92f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.weight(1f).height(74.dp).clip(Blob2Shape).background(BlobGradient).clickable { onConvert() }, contentAlignment = Alignment.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Icon(Icons.Default.Autorenew, null, tint = Color.White, modifier = Modifier.size(19.dp))
-                        Text("تحويل الملصقات", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("تحويل الملصقات", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
-                Box(Modifier.weight(1f).height(76.dp).clip(Blob2Shape).background(BlobGradient).clickable { onGallery() }, contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).height(74.dp).clip(Blob2Shape).background(BlobGradient).clickable { onGallery() }, contentAlignment = Alignment.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Icon(Icons.Default.PhotoLibrary, null, tint = Color.White, modifier = Modifier.size(19.dp))
-                        Text("معرض الملصقات", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("معرض الملصقات", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
+                }
+            }
+
+            // 3. [الزر الرابع الجديد]: استخدام الملصقات بنفس الشكل واللون تماماً
+            Box(Modifier.fillMaxWidth(0.92f).height(80.dp).clip(Blob2Shape).background(BlobGradient).clickable { onUseStickers() }, contentAlignment = Alignment.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Icons.Default.Chat, null, tint = Color.White, modifier = Modifier.size(22.dp))
+                    Text("استخدام الملصقات", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                 }
             }
         }
     }
 }
-
 @Composable
 fun GalleryScreen(
     onOpenFolder: () -> Unit,
