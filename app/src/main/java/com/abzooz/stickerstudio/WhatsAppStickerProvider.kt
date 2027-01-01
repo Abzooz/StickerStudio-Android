@@ -213,9 +213,10 @@ class WhatsAppStickerProvider : ContentProvider() {
             METADATA -> {
                 val cursor = MatrixCursor(arrayOf(
                     "sticker_pack_identifier", "sticker_pack_name", "sticker_pack_publisher",
-                    "sticker_pack_icon", "android_play_store_link", "ios_app_store_link",
-                    "publisher_email", "publisher_website", "privacy_policy_website",
-                    "license_agreement_website", "image_data_version", "avoid_cache",
+                    "sticker_pack_icon", "android_play_store_link", "ios_app_download_link",
+                    "sticker_pack_publisher_email", "sticker_pack_publisher_website",
+                    "sticker_pack_privacy_policy_website", "sticker_pack_license_agreement_website",
+                    "image_data_version", "whatsapp_will_not_cache_stickers",
                     "animated_sticker_pack"
                 ))
                 WhatsAppStickerBridge.activePacks.values.forEach { pack ->
@@ -235,9 +236,10 @@ class WhatsAppStickerProvider : ContentProvider() {
                 val pack = WhatsAppStickerBridge.activePacks[packId] ?: return null
                 val cursor = MatrixCursor(arrayOf(
                     "sticker_pack_identifier", "sticker_pack_name", "sticker_pack_publisher",
-                    "sticker_pack_icon", "android_play_store_link", "ios_app_store_link",
-                    "publisher_email", "publisher_website", "privacy_policy_website",
-                    "license_agreement_website", "image_data_version", "avoid_cache",
+                    "sticker_pack_icon", "android_play_store_link", "ios_app_download_link",
+                    "sticker_pack_publisher_email", "sticker_pack_publisher_website",
+                    "sticker_pack_privacy_policy_website", "sticker_pack_license_agreement_website",
+                    "image_data_version", "whatsapp_will_not_cache_stickers",
                     "animated_sticker_pack"
                 ))
                 cursor.addRow(arrayOf(
@@ -255,11 +257,11 @@ class WhatsAppStickerProvider : ContentProvider() {
                 val pack = WhatsAppStickerBridge.activePacks[packId] ?: return null
                 val cursor = MatrixCursor(arrayOf(
                     "sticker_file_name",
-                    "sticker_pack_animation_data",
-                    "sticker_pack_emojis"
+                    "sticker_emoji",
+                    "sticker_accessibility_text"
                 ))
                 pack.stickerFiles.forEach { file ->
-                    cursor.addRow(arrayOf(file.name, "", "🐱,✨"))
+                    cursor.addRow(arrayOf(file.name, "✨", "Sticker"))
                 }
                 cursor
             }
