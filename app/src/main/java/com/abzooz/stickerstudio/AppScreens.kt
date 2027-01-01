@@ -2121,3 +2121,227 @@ private fun SettingRowCard(
         }
     }
 }
+
+@Composable
+fun UseStickersScreen(onSelectWhatsApp: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(top = 78.dp, start = 14.dp, end = 14.dp, bottom = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // نص رأس الشاشة
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
+            shape = RoundedCornerShape(18.dp),
+            border = BorderStroke(1.dp, Color(0x3300D4B4))
+        ) {
+            Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "استخدم الملصقات في أحد تطبيقات التواصل",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.5.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "اختر التطبيق الذي تود تصدير الحزم إليه مباشرة",
+                    color = Color(0xFF9FF7E8),
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        // بطاقة واتساب
+        Card(
+            Modifier
+                .fillMaxWidth()
+                .clickable { onSelectWhatsApp() },
+            colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
+            shape = RoundedCornerShape(20.dp),
+            border = BorderStroke(1.5.dp, Color(0xFF25D366))
+        ) {
+            Row(
+                Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    Modifier
+                        .size(50.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(Color(0xFF25D366)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.Chat, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text("واتساب (WhatsApp)", color = Color.White, fontSize = 16.5.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("إضافة حزم ملصقات WebP المتحركة فوراً", color = Color(0xFF86EFAC), fontSize = 12.sp)
+                }
+                Icon(Icons.Default.ChevronLeft, null, tint = Color(0xFF25D366))
+            }
+        }
+    }
+}
+
+@Composable
+fun WhatsAppPacksScreen(
+    folderPath: String,
+    onToast: (String) -> Unit,
+    onInstallPack: (WhatsAppStickerPack) -> Unit
+) {
+    val context = LocalContext.current
+    var packs by remember { mutableStateOf<List<WhatsAppStickerPack>>(emptyList()) }
+    var editingPack by remember { mutableStateOf<WhatsAppStickerPack?>(null) }
+    var editNameInput by remember { mutableStateOf("") }
+
+    // فحص المجلد وتقسيمه تلقائياً (كل 30 ملصقاً في حزمة افتراضية)
+    LaunchedEffect(folderPath) {
+        val dir = File(folderPath)
+        val validWebpFiles = dir.listFiles { f ->
+            f.isFile && f.extension.equals("webp", ignoreCase = true) && f.length() < 512 * 1024
+        }?.sortedBy { it.name } ?: emptyList()
+
+        if (validWebpFiles.size < 3) {
+            onToast("واتساب يتطلب 3 ملصقات على الأقل في المجلد")
+        } else {
+            val baseName = dir.name.ifBlank { "حزمة" }
+            val chunked = validWebpFiles.chunked(30)
+            val generated = chunked.mapIndexed { idx, files ->
+                val id = "${dir.name}_pack_${idx + 1}".replace(Regex("[^A-Za-z0-9_]"), "_")
+                val pack = WhatsAppStickerPack(
+                    identifier = id,
+                    name = "$baseName ${idx + 1}",
+                    trayIconFileName = "${id}_tray.png",
+                    stickerFiles = files,
+                    isAnimated = true
+                )
+                WhatsAppStickerBridge.registerPack(pack)
+                pack
+            }
+            packs = generated
+            onToast("تم تنظيم ${validWebpFiles.size} ملصقاً في ${generated.size} حزم")
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(top = 78.dp, start = 14.dp, end = 14.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, Color(0x3300D4B4))
+        ) {
+            Row(
+                Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text("📁 ${File(folderPath).name}", color = Color(0xFF00D4B4), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("تم تقسيم الحزم تلقائياً (30 ملصق كحد أقصى)", color = Color.LightGray, fontSize = 11.5.sp)
+                }
+                Text("${packs.size} حزم", color = Color(0xFF86EFAC), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        }
+
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(packs) { pack ->
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Color(0x22FFFFFF))
+                ) {
+                    Row(
+                        Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x2200D4B4))
+                                .border(1.dp, Color(0x6600D4B4), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("✨", fontSize = 20.sp)
+                        }
+
+                        Column(Modifier.weight(1f)) {
+                            Text(pack.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("${pack.stickerFiles.size} ملصقاً (متحركة)", color = Color(0xFF5EEAD4), fontSize = 12.sp)
+                        }
+
+                        // رمز القلم ✏️ لتعديل اسم الحزمة
+                        IconButton(
+                            onClick = {
+                                editingPack = pack
+                                editNameInput = pack.name
+                            },
+                            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x22FFFFFF))
+                        ) {
+                            Icon(Icons.Default.Edit, "تعديل", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+
+                        // زر الإضافة السريعة لواتساب
+                        IconButton(
+                            onClick = { onInstallPack(pack) },
+                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF25D366))
+                        ) {
+                            Icon(Icons.Default.Add, "إضافة لواتساب", tint = Color.White, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // نافذة تعديل اسم الحزمة (رمز القلم ✏️)
+    editingPack?.let { ep ->
+        AlertDialog(
+            onDismissRequest = { editingPack = null },
+            title = { Text("تعديل اسم الحزمة ✏️") },
+            text = {
+                OutlinedTextField(
+                    value = editNameInput,
+                    onValueChange = { editNameInput = it },
+                    singleLine = true,
+                    label = { Text("اسم الحزمة في واتساب") }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val n = editNameInput.trim()
+                        if (n.isNotEmpty()) {
+                            ep.name = n
+                            packs = packs.toList() // تحديث الواجهة
+                            onToast("تم تغيير اسم الحزمة")
+                        }
+                        editingPack = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C4A7))
+                ) { Text("حفظ") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { editingPack = null }) { Text("إلغاء") }
+            },
+            containerColor = Color(0xFF161A22)
+        )
+    }
+}
+
