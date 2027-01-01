@@ -1845,6 +1845,7 @@ fun SingleViewerScreen(
     startIndex: Int,
     onToast: (String) -> Unit,
     onTitleChanged: (String) -> Unit,
+    onPageChanged: (Int) -> Unit = {},
     onItemsChanged: (List<StickerFileItem>) -> Unit,
     onRequestFolderPicker: (BrowserMode, List<StickerFileItem>) -> Unit,
     onOpenEditor: (StickerFileItem, String) -> Unit
@@ -1853,6 +1854,10 @@ fun SingleViewerScreen(
     val scope = rememberCoroutineScope()
     if (items.isEmpty()) return
     val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, items.lastIndex)) { items.size }
+
+    LaunchedEffect(pager.currentPage) {
+        onPageChanged(pager.currentPage)
+    }
     val cur = items.getOrNull(pager.currentPage) ?: items.first()
     LaunchedEffect(cur.path) { onTitleChanged(cur.name) }
     var fav by remember(cur.path) { mutableStateOf(FavoritesManager.isStickerFavorite(context, cur.name)) }
