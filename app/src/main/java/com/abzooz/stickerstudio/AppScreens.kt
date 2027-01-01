@@ -409,6 +409,8 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                             listState = folderListState,
                             targetScrollIndex = lastViewedIdx,
                             onTargetScrolled = { lastViewedIdx = -1 },
+    clearSelectionTick = clearGridSelectionTick,
+    onSelectionModeChanged = { isGridSelectionMode = it },
                             onToast = toast,
                             onOpenSticker = { items, idx ->
                                 viewerItems = items; viewerStartIdx = idx; lastViewedIdx = idx
