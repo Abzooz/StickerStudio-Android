@@ -2236,6 +2236,36 @@ fun UseStickersScreen(onSelectWhatsApp: () -> Unit) {
     }
 }
 
+// دالة الفحص الذكي التلقائي لشروط واتساب
+fun validateStickerForWhatsApp(file: File): Boolean {
+    if (!file.exists() || !file.isFile) return false
+
+    // 1. فحص الحجم: يجب أن يكون أقل من 495 كيلوبايت (شرط واتساب الصارم)
+    if (file.length() <= 0 || file.length() > 495 * 1024) return false
+
+    // 2. فحص ترويسة ملف WebP للتأكد من سلامة وصحة الملف
+    try {
+        val header = ByteArray(12)
+        file.inputStream().use { it.read(header) }
+        val isRiff = header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() && header[2] == 'F'.code.toByte() && header[3] == 'F'.code.toByte()
+        val isWebp = header[8] == 'W'.code.toByte() && header[9] == 'E'.code.toByte() && header[10] == 'B'.code.toByte() && header[11] == 'P'.code.toByte()
+        if (!isRiff || !isWebp) return false
+    } catch (_: Exception) {
+        return false
+    }
+
+    // 3. فحص الأبعاد: التأكد من أنها 512x512 بكسل
+    try {
+        val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.absolutePath, options)
+        if (options.outWidth != 512 || options.outHeight != 512) return false
+    } catch (_: Exception) {
+        return false
+    }
+
+    return true
+}
+
 @Composable
 fun WhatsAppPacksScreen(
     folderPath: String,
@@ -2246,20 +2276,37 @@ fun WhatsAppPacksScreen(
     var packs by remember { mutableStateOf<List<WhatsAppStickerPack>>(emptyList()) }
     var editingPack by remember { mutableStateOf<WhatsAppStickerPack?>(null) }
     var editNameInput by remember { mutableStateOf("") }
+    var totalValidCount by remember { mutableIntStateOf(0) }
+    var totalExcludedCount by remember { mutableIntStateOf(0) }
 
-    // فحص المجلد وتقسيمه تلقائياً (كل 30 ملصقاً في حزمة افتراضية)
+    // فحص المجلد وتنقيته وتقسيمه تلقائياً
     LaunchedEffect(folderPath) {
         val dir = File(folderPath)
-        val validWebpFiles = dir.listFiles { f ->
-            f.isFile && f.extension.equals("webp", ignoreCase = true) && f.length() < 512 * 1024
-        }?.sortedBy { it.name } ?: emptyList()
+        val allFiles = dir.listFiles { f ->
+            f.isFile && f.extension.equals("webp", ignoreCase = true)
+        }?.toList() ?: emptyList()
+
+        // تطبيق الفلتر الذكي: استبعاد أي ملف لا يطابق الشروط تلقائياً
+        val validWebpFiles = allFiles.filter { validateStickerForWhatsApp(it) }.sortedBy { it.name }
+        totalValidCount = validWebpFiles.size
+        totalExcludedCount = allFiles.size - validWebpFiles.size
 
         if (validWebpFiles.size < 3) {
-            onToast("واتساب يتطلب 3 ملصقات على الأقل في المجلد")
+            onToast("لا توجد ملصقات كافية مطابقة لشروط واتساب (المطلوب 3 على الأقل)")
+            packs = emptyList()
         } else {
             val baseName = dir.name.ifBlank { "حزمة" }
-            val chunked = validWebpFiles.chunked(30)
-            val generated = chunked.mapIndexed { idx, files ->
+
+            // تقسيم الملصقات إلى مجموعات بحد أقصى 30 وبحد أدنى 3
+            val chunks = validWebpFiles.chunked(30).toMutableList()
+
+            // إذا كانت الحزمة الأخيرة أقل من 3 ملصقات، ندمجها مع الحزمة السابقة لتفادي رفض واتساب
+            if (chunks.size > 1 && chunks.last().size < 3) {
+                val lastFew = chunks.removeAt(chunks.lastIndex)
+                chunks[chunks.lastIndex] = (chunks.last() + lastFew).take(30)
+            }
+
+            val generated = chunks.mapIndexed { idx, files ->
                 val id = "${dir.name}_pack_${idx + 1}".replace(Regex("[^A-Za-z0-9_]"), "_")
                 val pack = WhatsAppStickerPack(
                     identifier = id,
@@ -2272,7 +2319,12 @@ fun WhatsAppPacksScreen(
                 pack
             }
             packs = generated
-            onToast("تم تنظيم ${validWebpFiles.size} ملصقاً في ${generated.size} حزم")
+
+            if (totalExcludedCount > 0) {
+                onToast("تم قبول $totalValidCount ملصقاً (واستبعاد $totalExcludedCount مخالف للشروط تلقائياً)")
+            } else {
+                onToast("جميع الملصقات ($totalValidCount) مطابقة لشروط واتساب ✓")
+            }
         }
     }
 
@@ -2295,7 +2347,12 @@ fun WhatsAppPacksScreen(
             ) {
                 Column {
                     Text("📁 ${File(folderPath).name}", color = Color(0xFF00D4B4), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text("تم تقسيم الحزم تلقائياً (30 ملصق كحد أقصى)", color = Color.LightGray, fontSize = 11.5.sp)
+                    Text(
+                        if (totalExcludedCount > 0) "$totalValidCount ملصقاً صالحاً (تم استبعاد $totalExcludedCount)"
+                        else "$totalValidCount ملصقاً جاهزاً لواتساب",
+                        color = Color.LightGray,
+                        fontSize = 11.5.sp
+                    )
                 }
                 Text("${packs.size} حزم", color = Color(0xFF86EFAC), fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
@@ -2344,7 +2401,7 @@ fun WhatsAppPacksScreen(
                             Icon(Icons.Default.Edit, "تعديل", tint = Color.White, modifier = Modifier.size(18.dp))
                         }
 
-                        // زر الإضافة السريعة لواتساب
+                        // زر الإضافة لواتساب
                         IconButton(
                             onClick = { onInstallPack(pack) },
                             modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF25D366))
@@ -2376,7 +2433,7 @@ fun WhatsAppPacksScreen(
                         val n = editNameInput.trim()
                         if (n.isNotEmpty()) {
                             ep.name = n
-                            packs = packs.toList() // تحديث الواجهة
+                            packs = packs.toList()
                             onToast("تم تغيير اسم الحزمة")
                         }
                         editingPack = null
@@ -2391,4 +2448,3 @@ fun WhatsAppPacksScreen(
         )
     }
 }
-
