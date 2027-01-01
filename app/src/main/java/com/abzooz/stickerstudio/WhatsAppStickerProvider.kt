@@ -18,7 +18,7 @@ data class WhatsAppStickerPack(
     val identifier: String,
     var name: String,
     var trayIconFileName: String = "tray.png",
-    val stickerFiles: List<File>,
+    var stickerFiles: List<File>,
     var customTrayFile: File? = null, // <--- الأيقونة المخصصة (إذا اختارها المستخدم)
     val isAnimated: Boolean = true
 )
@@ -28,6 +28,10 @@ object WhatsAppStickerBridge {
 
     fun registerPack(pack: WhatsAppStickerPack) {
         activePacks[pack.identifier] = pack
+    }
+
+    fun removePack(identifier: String) {
+        activePacks.remove(identifier)
     }
 
     // إعداد الأيقونة (إما المخصصة التي اختارها المستخدم أو الأيقونة الافتراضية النظيفة)
