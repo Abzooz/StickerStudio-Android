@@ -2415,17 +2415,130 @@ fun WhatsAppPacksScreen(
     }
 
     // نافذة تعديل اسم الحزمة (رمز القلم ✏️)
+    // نافذة تعديل الحزمة (الاسم + الأيقونة) ✏️
     editingPack?.let { ep ->
+        var selectedCustomIcon by remember { mutableStateOf(ep.customTrayFile) }
+
+        // لاقط الصور لاختيار أيقونة من المعرض إذا رغبت
+        val iconPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) {
+                try {
+                    val temp = File(context.cacheDir, "custom_tray_${System.currentTimeMillis()}.png")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        temp.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    selectedCustomIcon = temp
+                } catch (_: Exception) {
+                    onToast("تعذر قراءة الصورة المختارة")
+                }
+            }
+        }
+
         AlertDialog(
             onDismissRequest = { editingPack = null },
-            title = { Text("تعديل اسم الحزمة ✏️") },
+            title = { Text("تعديل بيانات الحزمة ✏️", fontWeight = FontWeight.Bold) },
             text = {
-                OutlinedTextField(
-                    value = editNameInput,
-                    onValueChange = { editNameInput = it },
-                    singleLine = true,
-                    label = { Text("اسم الحزمة في واتساب") }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // 1. تعديل الاسم
+                    OutlinedTextField(
+                        value = editNameInput,
+                        onValueChange = { editNameInput = it },
+                        singleLine = true,
+                        label = { Text("اسم الحزمة في واتساب") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    HorizontalDivider(color = Color(0x22FFFFFF))
+
+                    // 2. تعديل الأيقونة
+                    Text("أيقونة الحزمة (Tray Icon):", fontSize = 12.5.sp, color = Color.LightGray)
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // عرض حالة الأيقونة الحالية
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x2200D4B4))
+                                .border(1.5.dp, Color(0xFF00D4B4), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                if (selectedCustomIcon != null) "🖼️" else "★",
+                                fontSize = 20.sp
+                            )
+                        }
+
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (selectedCustomIcon != null) "أيقونة مخصصة محددة ✓" else "الافتراضي (بدون أيقونة مخصصة)",
+                                color = if (selectedCustomIcon != null) Color(0xFF5EEAD4) else Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (selectedCustomIcon != null) {
+                                Text(
+                                    "اضغط على الافتراضي للإلغاء",
+                                    color = Color.Gray,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                    }
+
+                    // أزرار التحكم بالأيقونة
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { iconPicker.launch("image/*") },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0x3300D4B4)),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("من الهاتف 📁", fontSize = 11.5.sp, color = Color.White)
+                        }
+
+                        OutlinedButton(
+                            onClick = { selectedCustomIcon = null },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, Color(0x44FFFFFF))
+                        ) {
+                            Text("الافتراضي", fontSize = 11.5.sp, color = Color.White)
+                        }
+                    }
+
+                    // اختيار مباشر من ملصقات الحزمة نفسها
+                    Text("أو اختر ملصقاً من الحزمة ليكون أيقونة:", fontSize = 11.sp, color = Color.Gray)
+                    androidx.compose.foundation.lazy.LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        items(ep.stickerFiles) { file ->
+                            val isSel = selectedCustomIcon?.absolutePath == file.absolutePath
+                            Box(
+                                Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0x22FFFFFF))
+                                    .border(
+                                        if (isSel) BorderStroke(2.dp, Color(0xFF00D4B4))
+                                        else BorderStroke(1.dp, Color(0x18FFFFFF)),
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable { selectedCustomIcon = file },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("✨", fontSize = 16.sp)
+                            }
+                        }
+                    }
+                }
             },
             confirmButton = {
                 Button(
@@ -2433,8 +2546,11 @@ fun WhatsAppPacksScreen(
                         val n = editNameInput.trim()
                         if (n.isNotEmpty()) {
                             ep.name = n
+                            ep.customTrayFile = selectedCustomIcon
+                            // إعادة توليد ملف الأيقونة فوراً
+                            WhatsAppStickerBridge.prepareTrayIcon(context, ep)
                             packs = packs.toList()
-                            onToast("تم تغيير اسم الحزمة")
+                            onToast("تم حفظ تعديلات الحزمة والأيقونة")
                         }
                         editingPack = null
                     },
