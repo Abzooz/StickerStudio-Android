@@ -5,17 +5,18 @@ import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.net.Uri
 import android.os.ParcelFileDescriptor
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 
 data class WhatsAppStickerPack(
     val identifier: String,
     var name: String,
-    var trayIconFileName: String = "tray_icon.png",
+    var trayIconFileName: String = "tray.png",
     val stickerFiles: List<File>,
     val isAnimated: Boolean = true
 )
@@ -27,32 +28,46 @@ object WhatsAppStickerBridge {
         activePacks[pack.identifier] = pack
     }
 
+    // توليد أيقونة مصغرة 96x96 صالحة ومقبولة في واتساب دائماً
     fun prepareTrayIcon(context: Context, pack: WhatsAppStickerPack): File {
         val trayDir = File(context.cacheDir, "wa_trays").apply { mkdirs() }
         val trayFile = File(trayDir, "${pack.identifier}_tray.png")
-        if (!trayFile.exists() && pack.stickerFiles.isNotEmpty()) {
+        if (!trayFile.exists() || trayFile.length() == 0L) {
             try {
-                val first = pack.stickerFiles.first()
-                val bmp = BitmapFactory.decodeFile(first.absolutePath)
-                if (bmp != null) {
-                    val scaled = Bitmap.createScaledBitmap(bmp, 96, 96, true)
-                    FileOutputStream(trayFile).use { out ->
-                        scaled.compress(Bitmap.CompressFormat.PNG, 90, out)
-                    }
-                    if (scaled !== bmp) scaled.recycle()
-                    bmp.recycle()
+                val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bitmap)
+                canvas.drawColor(Color.TRANSPARENT)
+
+                // رسم دائرة أنيقة مع رمز كأيقونة حزمة مضمونة
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#00C4A7")
+                    style = Paint.Style.FILL
                 }
+                canvas.drawCircle(48f, 48f, 44f, paint)
+
+                val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 42f
+                    textAlign = Paint.Align.CENTER
+                }
+                canvas.drawText("★", 48f, 62f, textPaint)
+
+                FileOutputStream(trayFile).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
+                }
+                bitmap.recycle()
             } catch (_: Exception) {}
         }
         return trayFile
     }
 
     fun createInstallIntent(context: Context, pack: WhatsAppStickerPack): Intent {
+        val authority = "${context.packageName}.stickercontentprovider"
         return Intent("com.whatsapp.intent.action.ENABLE_STICKER_PACK").apply {
             putExtra("sticker_pack_id", pack.identifier)
-            putExtra("sticker_pack_authority", "${context.packageName}.stickercontentprovider")
+            putExtra("sticker_pack_authority", authority)
             putExtra("sticker_pack_name", pack.name)
-            flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
 }
@@ -86,21 +101,29 @@ class WhatsAppStickerProvider : ContentProvider() {
         return when (uriMatcher.match(uri)) {
             METADATA -> {
                 val cursor = MatrixCursor(arrayOf(
-                    "sticker_pack_identifier", "sticker_pack_name", "sticker_pack_publisher",
-                    "sticker_pack_icon", "android_play_store_link", "ios_app_store_link",
-                    "publisher_email", "publisher_website", "privacy_policy_website",
-                    "license_agreement_website", "image_data_version", "avoid_cache",
+                    "sticker_pack_identifier",
+                    "sticker_pack_name",
+                    "sticker_pack_publisher",
+                    "sticker_pack_icon",
+                    "android_play_store_link",
+                    "ios_app_store_link",
+                    "publisher_email",
+                    "publisher_website",
+                    "privacy_policy_website",
+                    "license_agreement_website",
+                    "image_data_version",
+                    "avoid_cache",
                     "animated_sticker_pack"
                 ))
                 WhatsAppStickerBridge.activePacks.values.forEach { pack ->
-                    WhatsAppStickerBridge.prepareTrayIcon(ctx, pack)
+                    val iconFile = WhatsAppStickerBridge.prepareTrayIcon(ctx, pack)
                     cursor.addRow(arrayOf(
                         pack.identifier,
                         pack.name,
                         "StickerStudio",
-                        pack.trayIconFileName,
+                        iconFile.name,
                         "", "", "", "", "", "", "1", 0,
-                        if (pack.isAnimated) 1 else 0 // تفعيل الملصقات المتحركة لواتساب
+                        if (pack.isAnimated) 1 else 0
                     ))
                 }
                 cursor
@@ -108,9 +131,14 @@ class WhatsAppStickerProvider : ContentProvider() {
             STICKERS -> {
                 val packId = uri.lastPathSegment ?: return null
                 val pack = WhatsAppStickerBridge.activePacks[packId] ?: return null
-                val cursor = MatrixCursor(arrayOf("sticker_file_name", "sticker_pack_animation_data", "sticker_pack_emojis"))
+                val cursor = MatrixCursor(arrayOf(
+                    "sticker_file_name",
+                    "sticker_pack_animation_data",
+                    "sticker_pack_emojis"
+                ))
                 pack.stickerFiles.forEach { file ->
-                    cursor.addRow(arrayOf(file.name, "", "🐱,👍"))
+                    // شرط إلزامي من واتساب: إرسال 1 إلى 3 إيموجي لكل ملصق
+                    cursor.addRow(arrayOf(file.name, "", "🐱,✨"))
                 }
                 cursor
             }
@@ -126,7 +154,7 @@ class WhatsAppStickerProvider : ContentProvider() {
             val fileName = segments[2]
             val pack = WhatsAppStickerBridge.activePacks[packId] ?: return null
 
-            val targetFile = if (fileName.contains("tray", ignoreCase = true) || fileName == pack.trayIconFileName) {
+            val targetFile = if (fileName.endsWith("_tray.png") || fileName == pack.trayIconFileName) {
                 WhatsAppStickerBridge.prepareTrayIcon(ctx, pack)
             } else {
                 pack.stickerFiles.find { it.name == fileName }
