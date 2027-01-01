@@ -1854,17 +1854,35 @@ fun SingleViewerScreen(
     val scope = rememberCoroutineScope()
     if (items.isEmpty()) return
     val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, items.lastIndex)) { items.size }
-
+    
     LaunchedEffect(pager.currentPage) {
         onPageChanged(pager.currentPage)
     }
+
     val cur = items.getOrNull(pager.currentPage) ?: items.first()
     LaunchedEffect(cur.path) { onTitleChanged(cur.name) }
     var fav by remember(cur.path) { mutableStateOf(FavoritesManager.isStickerFavorite(context, cur.name)) }
     var delDlg by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().padding(top = 76.dp, start = 12.dp, end = 12.dp, bottom = 38.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Card(Modifier.weight(0.65f).fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color(0x700A0E14)), shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, Color(0x33FFE096))) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(top = 74.dp, start = 14.dp, end = 14.dp, bottom = 90.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.weight(0.1f))
+
+        // مربع عرض الملصق بحجم متناسق ومربع وبدون استهلاك مفرط للشاشة
+        Card(
+            Modifier
+                .fillMaxWidth(0.92f)
+                .aspectRatio(1f)
+                .weight(1f, fill = false),
+            colors = CardDefaults.cardColors(containerColor = Color(0x700A0E14)),
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, Color(0x33FFE096))
+        ) {
             Box(Modifier.fillMaxSize()) {
                 HorizontalPager(pager, modifier = Modifier.fillMaxSize()) { page ->
                     val it = items[page]
@@ -1872,12 +1890,16 @@ fun SingleViewerScreen(
                         var j by remember(it.path) { mutableStateOf<String?>(null) }
                         LaunchedEffect(it.path) { if (it.isUri) j = FileOperations.readText(context, it) }
                         val c by rememberLottieComposition(if (!it.isUri) LottieCompositionSpec.File(it.path) else LottieCompositionSpec.JsonString(j ?: "{}"))
-                        LottieAnimation(c, iterations = LottieConstants.IterateForever, modifier = Modifier.fillMaxSize(0.88f))
+                        LottieAnimation(c, iterations = LottieConstants.IterateForever, modifier = Modifier.fillMaxSize(0.85f))
                     }
                 }
                 if (fav) Text("★", color = GoldStarColor, fontSize = 24.sp, modifier = Modifier.align(Alignment.TopEnd).padding(14.dp))
             }
         }
+
+        Spacer(Modifier.weight(0.1f))
+
+        // شريط الأزرار مرتفع للأعلى ومستغل للمساحة دون أي تداخل مع زر الرجوع
         Row(
             Modifier
                 .fillMaxWidth()
@@ -1924,7 +1946,6 @@ fun SingleViewerScreen(
         )
     }
 }
-
 @Composable
 fun SettingsScreen(reloadTick: Int, onToast: (String) -> Unit, onPickFolderRequest: (String) -> Unit) {
     val context = LocalContext.current
