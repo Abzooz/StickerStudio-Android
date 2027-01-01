@@ -166,8 +166,8 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     var convertOk by remember { mutableIntStateOf(0) }
     var convertFail by remember { mutableIntStateOf(0) }
     var convertJob by remember { mutableStateOf<Job?>(null) }
-    var webpQuality by remember { mutableIntStateOf(60) }
-    var webpFps by remember { mutableIntStateOf(18) }
+    var webpQuality by remember { mutableIntStateOf(SettingsManager.getWebpQuality(context)) }
+    var webpFps by remember { mutableIntStateOf(SettingsManager.getWebpFps(context)) }
 
     fun startFolderConversion(folderPath: String, isUri: Boolean) {
         convertJob?.cancel()
@@ -493,8 +493,14 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                             failCount = convertFail,
                             quality = webpQuality,
                             fps = webpFps,
-                            onQualityChange = { webpQuality = it },
-                            onFpsChange = { webpFps = it },
+                            onQualityChange = {
+                                webpQuality = it
+                                SettingsManager.setWebpQuality(context, it)
+                            },
+                            onFpsChange = {
+                                webpFps = it
+                                SettingsManager.setWebpFps(context, it)
+                            },
                             onPickFolderClick = {
                                 browserMode = BrowserMode.PICK_CONVERT_FOLDER
                                 browserOpen = true
