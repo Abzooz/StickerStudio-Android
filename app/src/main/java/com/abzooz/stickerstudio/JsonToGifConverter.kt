@@ -34,7 +34,7 @@ object JsonToGifConverter {
         val json = decode(raw, item.name)
         val gif = render(json, outputSize.coerceIn(128, 512), quality.coerceIn(10, 100), fps.coerceIn(8, 30))
         val base = item.name.substringBeforeLast('.', item.name)
-        val saved = save(context, destFolder, "$" + "base.gif", gif)
+        val saved = save(context, destFolder, base + ".gif", gif)
             ?: throw IllegalStateException("تعذر حفظ GIF")
         saved to gif.size.toLong()
     }
@@ -53,7 +53,7 @@ object JsonToGifConverter {
             ?: throw IllegalArgumentException("تعذر قراءة حركة Lottie من JSON")
         val duration = comp.duration.toLong().coerceAtLeast(1L)
         val count = ((duration * fps) / 1000L).toInt().coerceIn(2, 150)
-        val delay = (100f / fps).roundToInt().coerceIn(2, 100)
+        val delay = (duration.toFloat() / count.toFloat() / 10f).roundToInt().coerceIn(2, 65535)
         val w = comp.bounds.width().coerceAtLeast(1).toFloat()
         val h = comp.bounds.height().coerceAtLeast(1).toFloat()
         val scale = minOf(size / w, size / h)
@@ -84,20 +84,22 @@ object JsonToGifConverter {
         }
     }
 
-    private fun save(context: Context, folder: String, requested: String, bytes: ByteArray): String? = try {
-        if (folder.startsWith("content://")) {
-            val root = DocumentFile.fromTreeUri(context, Uri.parse(folder)) ?: return null
-            val name = FileOperations.uniqueName(root.listFiles().mapNotNull { it.name }.toSet(), requested)
-            val target = root.createFile("image/gif", name) ?: return null
-            context.contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(bytes) } ?: return null
-            name
-        } else {
-            val dir = File(folder).apply { mkdirs() }
-            val name = FileOperations.uniqueName((dir.list() ?: emptyArray()).toSet(), requested)
-            File(dir, name).writeBytes(bytes)
-            name
-        }
-    } catch (_: Exception) { null }
+    private fun save(context: Context, folder: String, requested: String, bytes: ByteArray): String? {
+        return try {
+            if (folder.startsWith("content://")) {
+                val root = DocumentFile.fromTreeUri(context, Uri.parse(folder)) ?: return null
+                val name = FileOperations.uniqueName(root.listFiles().mapNotNull { it.name }.toSet(), requested)
+                val target = root.createFile("image/gif", name) ?: return null
+                context.contentResolver.openOutputStream(target.uri, "wt")?.use { it.write(bytes) } ?: return null
+                name
+            } else {
+                val dir = File(folder).apply { mkdirs() }
+                val name = FileOperations.uniqueName((dir.list() ?: emptyArray()).toSet(), requested)
+                File(dir, name).writeBytes(bytes)
+                name
+            }
+        } catch (_: Exception) { null }
+    }
 }
 
 /** GIF89a writer: transparent index plus a 3-3-2 palette and LZW-compressed frames. */
@@ -135,7 +137,7 @@ private object Gif89Encoder {
                 val ri = (r.toInt() shr 5).coerceIn(0, 7)
                 val gi = (g.toInt() shr 5).coerceIn(0, 7)
                 val bi = (b.toInt() shr 6).coerceIn(0, 3)
-                result[at] = (1 + (ri shl 5) + (gi shl 2) + bi).toByte()
+                result[at] = (1 + (ri shl 5) + (gi shl 2) + bi).coerceAtMost(255).toByte()
                 val er = (r - ri * 255f / 7f) * strength
                 val eg = (g - gi * 255f / 7f) * strength
                 val eb = (b - bi * 255f / 3f) * strength
