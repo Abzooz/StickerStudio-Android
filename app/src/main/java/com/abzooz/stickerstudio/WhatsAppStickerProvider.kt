@@ -18,6 +18,7 @@ data class WhatsAppStickerPack(
     var name: String,
     var trayIconFileName: String = "tray.png",
     val stickerFiles: List<File>,
+    var customTrayFile: File? = null, // <--- الأيقونة المخصصة (إذا اختارها المستخدم)
     val isAnimated: Boolean = true
 )
 
@@ -28,17 +29,35 @@ object WhatsAppStickerBridge {
         activePacks[pack.identifier] = pack
     }
 
-    // توليد أيقونة مصغرة 96x96 صالحة ومقبولة في واتساب دائماً
+    // إعداد الأيقونة (إما المخصصة التي اختارها المستخدم أو الأيقونة الافتراضية النظيفة)
     fun prepareTrayIcon(context: Context, pack: WhatsAppStickerPack): File {
         val trayDir = File(context.cacheDir, "wa_trays").apply { mkdirs() }
         val trayFile = File(trayDir, "${pack.identifier}_tray.png")
-        if (!trayFile.exists() || trayFile.length() == 0L) {
+
+        // 1. إذا اختار المستخدم ملصقاً أو صورة مخصصة كأيقونة:
+        val custom = pack.customTrayFile
+        if (custom != null && custom.exists()) {
+            try {
+                val bmp = BitmapFactory.decodeFile(custom.absolutePath)
+                if (bmp != null) {
+                    val scaled = Bitmap.createScaledBitmap(bmp, 96, 96, true)
+                    FileOutputStream(trayFile).use { out ->
+                        scaled.compress(Bitmap.CompressFormat.PNG, 95, out)
+                    }
+                    if (scaled !== bmp) scaled.recycle()
+                    bmp.recycle()
+                    return trayFile
+                }
+            } catch (_: Exception) {}
+        }
+
+        // 2. إذا لم يختر أيقونة مخصصة: إنشاء الأيقونة الافتراضية النظيفة تلقائياً
+        if (!trayFile.exists() || trayFile.length() == 0L || custom == null) {
             try {
                 val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bitmap)
                 canvas.drawColor(Color.TRANSPARENT)
 
-                // رسم دائرة أنيقة مع رمز كأيقونة حزمة مضمونة
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.parseColor("#00C4A7")
                     style = Paint.Style.FILL
