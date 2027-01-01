@@ -130,6 +130,19 @@ class TelegramDownloadService : Service() {
             val stickers = res.getJSONObject("result").getJSONArray("stickers")
             val total = stickers.length()
             if (total == 0) throw IllegalStateException("الحزمة فارغة")
+            // عند طلب JSON فقط، نحتاج ملفات TGS المتحركة فقط؛ لا ننزّل الصور الثابتة أو WEBM.
+            // إذا طُلب الأصل أيضًا، ننزّل كل الصيغ للحفاظ على الحزمة الأصلية كاملة.
+            val downloadIndices = (0 until total).filter { idx ->
+                if (item.saveOriginal || !item.saveJson) true
+                else {
+                    val sticker = stickers.getJSONObject(idx)
+                    sticker.optString("format") == "animated" || sticker.optBoolean("is_animated")
+                }
+            }
+            if (downloadIndices.isEmpty()) {
+                throw IllegalStateException("لا توجد ملصقات TGS متحركة للتحويل إلى JSON")
+            }
+            val downloadTotal = downloadIndices.size
             val safe = item.packName.replace(Regex("[^A-Za-z0-9_-]"), "_")
             val jOut = if (item.saveJson) ensureSub(jDest, safe) else null
             val oOut = if (item.saveOriginal) ensureSub(oDest, safe) else null
@@ -171,16 +184,17 @@ class TelegramDownloadService : Service() {
                     })
                 }
                 futures.forEach { it.get() }
-                val denom = if (item.saveJson) total * 2 else total
+                val denom = if (item.saveJson) downloadTotal * 2 else downloadTotal
                 val pct = ((dlOk + dlFail + if (item.saveJson) cvOk + cvFail else 0) * 100 / denom.coerceAtLeast(1)).coerceIn(0, 100)
                 updateProgNotif("${item.packName} ($pct%)", pct)
                 progressState.value = progressState.value.copy(progress = pct, cvOk = cvOk, cvFail = cvFail, cvLog = cvLogs.toList())
             }
 
             try {
-                for (i in 0 until total step 5) {
+                for (i in downloadIndices.indices step 5) {
                     if (cancelFlag) break
-                    val futs = (i until minOf(i + 5, total)).map { idx ->
+                    val chunk = downloadIndices.subList(i, minOf(i + 5, downloadTotal))
+                    val futs = chunk.map { idx ->
                         dlPool.submit(Callable<DownloadedTemp?> {
                             var tmpRef: File? = null
                             try {
@@ -212,12 +226,12 @@ class TelegramDownloadService : Service() {
                             dlLogs.add(LogEntry("${r.uid}.$ext", true))
                         } else {
                             dlFail++
-                            dlLogs.add(LogEntry("stk_${i + off + 1}", false))
+                            dlLogs.add(LogEntry("stk_${chunk[off] + 1}", false))
                         }
                     }
-                    val denom = if (item.saveJson) total * 2 else total
+                    val denom = if (item.saveJson) downloadTotal * 2 else downloadTotal
                     val pct = ((dlOk + dlFail + if (item.saveJson) cvOk + cvFail else 0) * 100 / denom.coerceAtLeast(1)).coerceIn(1, 99)
-                    updateProgNotif("${item.packName} ($dlOk/$total)", pct)
+                    updateProgNotif("${item.packName} ($dlOk/$downloadTotal)", pct)
                     progressState.value = progressState.value.copy(progress = pct, dlOk = dlOk, dlFail = dlFail, dlLog = dlLogs.toList())
                     if (buf.size >= 30 || (dlOk + dlFail) >= total) flush()
                 }
