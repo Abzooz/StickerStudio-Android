@@ -1983,6 +1983,7 @@ fun SingleViewerScreen(
             containerColor = Color(0xFF161A22)
         )
     }
+}
 @Composable
 fun SettingsScreen(reloadTick: Int, onToast: (String) -> Unit, onPickFolderRequest: (String) -> Unit) {
     val context = LocalContext.current
