@@ -1854,6 +1854,114 @@ fun SingleViewerScreen(
     val scope = rememberCoroutineScope()
     if (items.isEmpty()) return
     val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, items.lastIndex)) { items.size }
+
+    LaunchedEffect(pager.currentPage) {
+        onPageChanged(pager.currentPage)
+    }
+
+    val cur = items.getOrNull(pager.currentPage) ?: items.first()
+    LaunchedEffect(cur.path) { onTitleChanged(cur.name) }
+    var fav by remember(cur.path) { mutableStateOf(FavoritesManager.isStickerFavorite(context, cur.name)) }
+    var delDlg by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            // [التعديل 1]: رفعنا المسافة السفلية إلى 96dp ليرتفع الشريط فوق زر الرجوع العائم تماماً
+            .padding(top = 76.dp, start = 14.dp, end = 14.dp, bottom = 96.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // مسافة مرنة في الأعلى لوزن الشاشة
+        Spacer(Modifier.weight(1f))
+
+        // [التعديل 2]: مربع عرض الملصق أصبح مربعاً متناسقاً (نسبة 1:1) وعرض 86% بدلاً من أخذ الشاشة طولياً
+        Card(
+            modifier = Modifier
+                .fillMaxWidth(0.86f)
+                .aspectRatio(1f),
+            colors = CardDefaults.cardColors(containerColor = Color(0x700A0E14)),
+            shape = RoundedCornerShape(22.dp),
+            border = BorderStroke(1.dp, Color(0x33FFE096))
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                HorizontalPager(pager, modifier = Modifier.fillMaxSize()) { page ->
+                    val it = items[page]
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        var j by remember(it.path) { mutableStateOf<String?>(null) }
+                        LaunchedEffect(it.path) { if (it.isUri) j = FileOperations.readText(context, it) }
+                        val c by rememberLottieComposition(
+                            if (!it.isUri) LottieCompositionSpec.File(it.path)
+                            else LottieCompositionSpec.JsonString(j ?: "{}")
+                        )
+                        LottieAnimation(
+                            c,
+                            iterations = LottieConstants.IterateForever,
+                            modifier = Modifier.fillMaxSize(0.85f)
+                        )
+                    }
+                }
+                if (fav) Text("★", color = GoldStarColor, fontSize = 24.sp, modifier = Modifier.align(Alignment.TopEnd).padding(14.dp))
+            }
+        }
+
+        // مسافة مرنة في الأسفل
+        Spacer(Modifier.weight(1f))
+
+        // شريط الأدوات السفلي
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(DarkGlassBackground)
+                .border(1.dp, Color(0x33FFE096), RoundedCornerShape(18.dp))
+                .padding(8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            IconButton({ delDlg = true }, Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(TealGradient)) { Icon(Icons.Default.Delete, "حذف", tint = Color.White) }
+            IconButton({ onRequestFolderPicker(BrowserMode.PICK_DEST_MOVE, listOf(cur)) }, Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(TealGradient)) { Icon(Icons.Default.DriveFileMove, "نقل", tint = Color.White) }
+            IconButton({ onRequestFolderPicker(BrowserMode.PICK_DEST_COPY, listOf(cur)) }, Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(TealGradient)) { Icon(Icons.Default.ContentCopy, "نسخ", tint = Color.White) }
+            IconButton({ FileOperations.shareItems(context, listOf(cur)) }, Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(TealGradient)) { Icon(Icons.Default.Share, "مشاركة", tint = Color.White) }
+            IconButton({
+                scope.launch {
+                    val txt = FileOperations.readText(context, cur)
+                    if (!txt.isNullOrBlank()) onOpenEditor(cur, txt) else onToast("تعذر فتح الملف للتحرير")
+                }
+            }, Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(TealGradient)) { Icon(Icons.Default.Edit, "تحرير", tint = Color.White) }
+            IconButton({
+                fav = FavoritesManager.toggleStickerFavorite(context, cur)
+                onToast(if (fav) "تم اضافة الملصق للمفضلة" else "تمت إزالة الملصق من المفضلة")
+            }, Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)).background(TealGradient)) { Icon(Icons.Default.Star, "مفضلة", tint = if (fav) GoldStarColor else Color.White) }
+        }
+    }
+
+    if (delDlg) {
+        AlertDialog(
+            onDismissRequest = { delDlg = false },
+            title = { Text("تأكيد الحذف") },
+            text = { Text("حذف هذا الملف نهائياً؟") },
+            confirmButton = {
+                Button({
+                    delDlg = false
+                    scope.launch {
+                        val ok = FileOperations.deleteFiles(context, listOf(cur)) > 0
+                        if (ok) { onToast("تم حذف الملف"); onItemsChanged(items.filterNot { it.path == cur.path }) }
+                        else onToast("تعذر حذف الملف")
+                    }
+                }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))) { Text("نعم") }
+            },
+            dismissButton = { OutlinedButton({ delDlg = false }) { Text("لا") } },
+            containerColor = Color(0xFF161A22)
+        )
+    }
+},
+    onItemsChanged: (List<StickerFileItem>) -> Unit,
+    onRequestFolderPicker: (BrowserMode, List<StickerFileItem>) -> Unit,
+    onOpenEditor: (StickerFileItem, String) -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    if (items.isEmpty()) return
+    val pager = rememberPagerState(initialPage = startIndex.coerceIn(0, items.lastIndex)) { items.size }
     
     LaunchedEffect(pager.currentPage) {
         onPageChanged(pager.currentPage)
