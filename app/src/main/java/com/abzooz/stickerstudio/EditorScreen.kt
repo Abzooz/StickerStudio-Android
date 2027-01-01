@@ -134,28 +134,79 @@ fun EditorScreen(
             shape = RoundedCornerShape(13.dp)
         ) {
             Row(
-                Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = { scrubbing = false; isPlaying = !isPlaying },
-                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(TealGradient)
-                ) { Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, null, tint = Color.White) }
+                // الأزرار الثلاثة بحجم أنيق (29dp) وفواصل وتباعد صريح 8dp
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        Modifier
+                            .size(29.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(TealGradient)
+                            .clickable { scrubbing = false; isPlaying = !isPlaying },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            contentDescription = "تشغيل/إيقاف",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
 
-                IconButton(
-                    onClick = { isPlaying = false; scrubbing = true; manualP = 0f },
-                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x33FFFFFF))
-                ) { Icon(Icons.Default.Stop, null, tint = Color.White) }
+                    Box(
+                        Modifier
+                            .size(29.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0x33FFFFFF))
+                            .clickable { isPlaying = false; scrubbing = true; manualP = 0f },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Stop,
+                            contentDescription = "إيقاف",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
 
-                IconButton(
-                    onClick = { if (engine.undo()) { sync(); onToast("تم التراجع") } },
-                    enabled = engine.canUndo,
-                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x33FFFFFF))
-                ) { Icon(Icons.Default.Undo, null, tint = if (engine.canUndo) Color.White else Color.Gray) }
+                    Box(
+                        Modifier
+                            .size(29.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (engine.canUndo) Color(0x33FFFFFF) else Color(0x18FFFFFF))
+                            .clickable(enabled = engine.canUndo) {
+                                if (engine.undo()) { sync(); onToast("تم التراجع") }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Undo,
+                            contentDescription = "تراجع",
+                            tint = if (engine.canUndo) Color.White else Color.Gray,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
 
-                Checkbox(checked = isLoop, onCheckedChange = { isLoop = it }, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(10.dp))
+
+                Checkbox(
+                    checked = isLoop,
+                    onCheckedChange = { isLoop = it },
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(Modifier.width(4.dp))
                 Text("تكرار", fontSize = 11.sp, color = Color.White)
+
+                Spacer(Modifier.width(8.dp))
+
                 Slider(
                     value = if (scrubbing) manualP else anim.progress,
                     onValueChange = { isPlaying = false; scrubbing = true; manualP = it },
