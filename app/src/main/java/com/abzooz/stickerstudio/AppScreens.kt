@@ -88,6 +88,8 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     val folderItemsState = remember { mutableStateOf<List<StickerFileItem>>(emptyList()) }
     var viewerStartIdx by remember { mutableIntStateOf(0) }
     var lastViewedIdx by remember { mutableIntStateOf(-1) }
+    var isGridSelectionMode by remember { mutableStateOf(false) }
+    var clearGridSelectionTick by remember { mutableIntStateOf(0) }
     var currentViewerTitle by remember { mutableStateOf("") }
     var editorItem by remember { mutableStateOf<StickerFileItem?>(null) }
     var editorJson by remember { mutableStateOf("") }
@@ -356,6 +358,10 @@ fun AppNavigation(onFinishApp: () -> Unit) {
             browserOpen -> browserOpen = false
             isFolderConvertingActive || isConvertingActive -> convertingExitDialog = true
             screen == ScreenType.TELEGRAM_DOWNLOAD && (dlState.isRunning || dlState.queue.any { it.status == QueueItemStatus.WAITING }) -> runningExitDialog = true
+            // إذا كان المستخدم في وضع التحديد داخل المجلد، يتم إلغاء التحديد فقط:
+            screen == ScreenType.FOLDER_GRID && isGridSelectionMode -> {
+                clearGridSelectionTick++
+            }
             navStack.size > 1 -> navStack.removeAt(navStack.size - 1)
             else -> exitDialog = true
         }
