@@ -170,8 +170,9 @@ object JsonToWebpConverter {
 
             // [السرعة الطبيعية والسلسة]: ضبط معدل إطارات حقيقي (18 إلى 20 إطاراً بالثانية)
             // يجعل مدة كل إطار حوالي 50ms فقط فتكون الحركة سريعة وانسيابية كالأصل تماماً
-            val fpsRate = 18L
-            val frameCount = ((durationMs * fpsRate) / 1000L).toInt().coerceIn(18, 50)
+            // 1. تطبيق معدل الإطارات (FPS) الذي اخترته من الشاشة بدقة
+            val safeFps = targetFps.coerceIn(8, 30).toLong()
+            val frameCount = ((durationMs * safeFps) / 1000L).toInt().coerceIn(10, 60)
             val frameDurationMs = (durationMs.toDouble() / frameCount).roundToInt().coerceAtLeast(16)
 
             fun encodeFrames(q: Int, totalFrames: Int): ByteArray {
@@ -193,12 +194,13 @@ object JsonToWebpConverter {
                 return muxAnimatedWebp(size, size, encodedFrames)
             }
 
-            // جودة متوازنة (45%) تضمن بقاء الحجم أقل من 500KB حتى مع كثرة الإطارات السريعة
-            var outputBytes = encodeFrames(45, frameCount)
+            // 2. تطبيق الجودة (Quality) التي حددتها أنت من شريط الضبط مباشرة
+            val safeQuality = quality.coerceIn(10, 95)
+            var outputBytes = encodeFrames(safeQuality, frameCount)
 
-            // صمام أمان لواتساب: إذا كان الملصق معقداً جداً وتجاوز 480KB، نقوم بخفض طفيف للجودة
-            if (outputBytes.size > 480 * 1024) {
-                outputBytes = encodeFrames(36, frameCount)
+            // صمام أمان لواتساب: فقط إذا تجاوزت الحزمة 480KB بسبب جودة عالية جداً، نزنها لتظل مقبولة
+            if (outputBytes.size > 485 * 1024) {
+                outputBytes = encodeFrames((safeQuality - 12).coerceAtLeast(25), frameCount)
             }
 
             return outputBytes
