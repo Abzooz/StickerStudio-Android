@@ -87,6 +87,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     val folderListState = rememberLazyListState()
     val folderItemsState = remember { mutableStateOf<List<StickerFileItem>>(emptyList()) }
     var viewerStartIdx by remember { mutableIntStateOf(0) }
+    var lastViewedIdx by remember { mutableIntStateOf(-1) }
     var currentViewerTitle by remember { mutableStateOf("") }
     var editorItem by remember { mutableStateOf<StickerFileItem?>(null) }
     var editorJson by remember { mutableStateOf("") }
