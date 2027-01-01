@@ -1444,6 +1444,8 @@ fun FolderGridScreen(
     listState: LazyListState,
     targetScrollIndex: Int = -1,
     onTargetScrolled: () -> Unit = {},
+    clearSelectionTick: Int = 0,
+    onSelectionModeChanged: (Boolean) -> Unit = {},
     onToast: (String) -> Unit,
     onOpenSticker: (List<StickerFileItem>, Int) -> Unit,
     onRequestFolderPicker: (BrowserMode, List<StickerFileItem>) -> Unit
@@ -1461,6 +1463,26 @@ fun FolderGridScreen(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var dimsDlg by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    // إبلاغ التطبيق عما إذا كان وضع التحديد نشطاً
+    LaunchedEffect(selected.isNotEmpty()) {
+        onSelectionModeChanged(selected.isNotEmpty())
+    }
+    DisposableEffect(Unit) {
+        onDispose { onSelectionModeChanged(false) }
+    }
+
+    // تفريغ التحديد عند الضغط على زر الرجوع في التطبيق
+    LaunchedEffect(clearSelectionTick) {
+        if (clearSelectionTick > 0) {
+            selected = emptySet()
+        }
+    }
+
+    // اعتراض زر الرجوع الخاص بالنظام أو السحب (Gesture Navigation)
+    BackHandler(enabled = selected.isNotEmpty()) {
+        selected = emptySet()
+    }
     val currentSelected by rememberUpdatedState(selected)
     var delConfirm by remember { mutableStateOf(false) }
     var favNames by remember { mutableStateOf(FavoritesManager.getFavoriteStickerNames(context)) }
