@@ -82,6 +82,8 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     val navStack = remember { mutableStateListOf(ScreenType.HOME) }
     var currentFolder by remember { mutableStateOf("") }
     var whatsAppFolderPath by remember { mutableStateOf("") }
+    var whatsAppImportTick by remember { mutableIntStateOf(0) }
+    var whatsAppViewedPackId by remember { mutableStateOf<String?>(null) }
     var isFavGrid by remember { mutableStateOf(false) }
     var viewerItems by remember { mutableStateOf<List<StickerFileItem>>(emptyList()) }
     val folderGridState = rememberLazyGridState()
@@ -371,6 +373,9 @@ fun AppNavigation(onFinishApp: () -> Unit) {
             runningExitDialog -> runningExitDialog = false
             convertingExitDialog -> convertingExitDialog = false
             browserOpen -> browserOpen = false
+            screen == ScreenType.WHATSAPP_PACKS && whatsAppViewedPackId != null -> {
+                whatsAppViewedPackId = null
+            }
             isFolderConvertingActive || isConvertingActive -> convertingExitDialog = true
             screen == ScreenType.TELEGRAM_DOWNLOAD && (dlState.isRunning || dlState.queue.any { it.status == QueueItemStatus.WAITING }) -> runningExitDialog = true
             // إذا كان المستخدم في وضع التحديد داخل المجلد، يتم إلغاء التحديد فقط:
@@ -409,12 +414,20 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                         )
                         ScreenType.USE_STICKERS -> UseStickersScreen(
                             onSelectWhatsApp = {
-                                browserMode = BrowserMode.PICK_WHATSAPP_FOLDER
-                                browserOpen = true
+                                whatsAppFolderPath = ""
+                                whatsAppViewedPackId = null
+                                navStack.add(ScreenType.WHATSAPP_PACKS)
                             }
                         )
                         ScreenType.WHATSAPP_PACKS -> WhatsAppPacksScreen(
-                            folderPath = whatsAppFolderPath,
+                            importFolderPath = whatsAppFolderPath,
+                            importTick = whatsAppImportTick,
+                            viewedPackId = whatsAppViewedPackId,
+                            onViewedPackChange = { whatsAppViewedPackId = it },
+                            onPickNewFolder = {
+                                browserMode = BrowserMode.PICK_WHATSAPP_FOLDER
+                                browserOpen = true
+                            },
                             onToast = toast,
                             onInstallPack = { pack ->
                                 try {
@@ -609,7 +622,10 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                                 }
                                 BrowserMode.PICK_WHATSAPP_FOLDER -> {
                                     whatsAppFolderPath = chosen
-                                    navStack.add(ScreenType.WHATSAPP_PACKS)
+                                    whatsAppImportTick++
+                                    if (navStack.lastOrNull() != ScreenType.WHATSAPP_PACKS) {
+                                        navStack.add(ScreenType.WHATSAPP_PACKS)
+                                    }
                                 }
                             }
                         }
@@ -2297,7 +2313,11 @@ fun AnimatedWebpView(file: File, modifier: Modifier = Modifier) {
 
 @Composable
 fun WhatsAppPacksScreen(
-    folderPath: String,
+    importFolderPath: String,
+    importTick: Int,
+    viewedPackId: String?,
+    onViewedPackChange: (String?) -> Unit,
+    onPickNewFolder: () -> Unit,
     onToast: (String) -> Unit,
     onInstallPack: (WhatsAppStickerPack) -> Unit
 ) {
@@ -2306,7 +2326,7 @@ fun WhatsAppPacksScreen(
     var editingPack by remember { mutableStateOf<WhatsAppStickerPack?>(null) }
     var editNameInput by remember { mutableStateOf("") }
     var deletePackConfirm by remember { mutableStateOf<WhatsAppStickerPack?>(null) }
-    var viewedPackId by remember { mutableStateOf<String?>(null) } // الحزمة المفتوحة حالياً
+
 
     // الحزمة المفتوحة حالياً للتفاصيل
     val currentViewedPack = packs.find { it.identifier == viewedPackId }
@@ -2347,39 +2367,47 @@ fun WhatsAppPacksScreen(
         }
     }
 
-    // فحص المجلد وتقسيمه تلقائياً عند البدء
-    LaunchedEffect(folderPath) {
-        val dir = File(folderPath)
+    // تحميل الحزم المحفوظة عند فتح الشاشة
+    LaunchedEffect(Unit) {
+        packs = WhatsAppStickerBridge.ensureLoaded(context)
+    }
+
+    // استيراد مجلد جديد عند اختيار المستخدم له
+    LaunchedEffect(importTick) {
+        if (importTick <= 0 || importFolderPath.isBlank()) return@LaunchedEffect
+
+        val dir = File(importFolderPath)
         val allFiles = dir.listFiles { f ->
             f.isFile && f.extension.equals("webp", ignoreCase = true)
         }?.toList() ?: emptyList()
-
         val validWebpFiles = allFiles.filter { validateStickerForWhatsApp(it) }.sortedBy { it.name }
 
         if (validWebpFiles.size < 3) {
             onToast("لا توجد ملصقات كافية صالحة لواتساب (المطلوب 3 على الأقل)")
-            packs = emptyList()
         } else {
             val baseName = dir.name.ifBlank { "حزمة" }
             val chunks = validWebpFiles.chunked(30).toMutableList()
-
             if (chunks.size > 1 && chunks.last().size < 3) {
                 val lastFew = chunks.removeAt(chunks.lastIndex)
-                chunks[chunks.lastIndex] = (chunks.last() + lastFew).take(30)
+                val previous = chunks.removeAt(chunks.lastIndex).toMutableList()
+                val combined = previous + lastFew
+                chunks.add(combined.take(30))
+                if (combined.size > 30) chunks.add(combined.drop(30))
             }
 
-            packs = chunks.mapIndexed { idx, files ->
+            val newPacks = chunks.mapIndexed { idx, files ->
                 val id = "${dir.name}_pack_${idx + 1}".replace(Regex("[^A-Za-z0-9_]"), "_")
-                val pack = WhatsAppStickerPack(
+                WhatsAppStickerPack(
                     identifier = id,
                     name = "$baseName ${idx + 1}",
                     trayIconFileName = "${id}_tray.png",
                     stickerFiles = files,
                     isAnimated = true
                 )
-                WhatsAppStickerBridge.registerPack(pack)
-                pack
             }
+            WhatsAppStickerBridge.registerAndSavePacks(context, newPacks)
+            packs = WhatsAppStickerBridge.ensureLoaded(context)
+            onToast("تم استيراد ${newPacks.size} حزمة وحفظها")
         }
     }
 
@@ -2406,7 +2434,7 @@ fun WhatsAppPacksScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     IconButton(
-                        onClick = { viewedPackId = null },
+                        onClick = { onViewedPackChange(null) },
                         modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0x3300D4B4))
                     ) {
                         Icon(Icons.Default.ArrowForward, "رجوع", tint = Color.White)
@@ -2482,6 +2510,7 @@ fun WhatsAppPacksScreen(
                                     } else {
                                         currentViewedPack.stickerFiles = currentViewedPack.stickerFiles.filterIndexed { i, _ -> i != idx }
                                         packs = packs.toList()
+                                        WhatsAppStickerBridge.savePacks(context)
                                         onToast("تم حذف الملصق من الحزمة")
                                     }
                                 },
@@ -2500,6 +2529,16 @@ fun WhatsAppPacksScreen(
             }
 
         } else {
+            Button(
+                onClick = onPickNewFolder,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00C4A7)),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Icon(Icons.Default.Add, null, tint = Color.White)
+                Spacer(Modifier.width(6.dp))
+                Text("+ استيراد حزمة من مجلد", color = Color.White, fontWeight = FontWeight.Bold)
+            }
             // ==========================================
             // 2. قائمة الحزم المقسمة الرئيسية
             // ==========================================
@@ -2515,7 +2554,7 @@ fun WhatsAppPacksScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
-                        Text("📁 ${File(folderPath).name}", color = Color(0xFF00D4B4), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("📁 الحزم المحفوظة", color = Color(0xFF00D4B4), fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         Text("اضغط على أي حزمة لاستعراض ملصقاتها", color = Color.LightGray, fontSize = 11.5.sp)
                     }
                     Text("${packs.size} حزم", color = Color(0xFF86EFAC), fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -2530,7 +2569,7 @@ fun WhatsAppPacksScreen(
                     Card(
                         Modifier
                             .fillMaxWidth()
-                            .clickable { viewedPackId = pack.identifier }, // فتح عناصر الحزمة عند الضغط
+                            .clickable { onViewedPackChange(pack.identifier) }, // فتح عناصر الحزمة عند الضغط
                         colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
                         shape = RoundedCornerShape(18.dp),
                         border = BorderStroke(1.dp, Color(0x22FFFFFF))
@@ -2634,6 +2673,7 @@ fun WhatsAppPacksScreen(
                         if (n.isNotEmpty()) {
                             ep.name = n
                             packs = packs.toList()
+                            WhatsAppStickerBridge.savePacks(context)
                             onToast("تم تغيير اسم الحزمة")
                         }
                         editingPack = null
