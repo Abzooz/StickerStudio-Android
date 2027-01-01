@@ -442,6 +442,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                             itemsState = folderItemsState,
                             gridState = folderGridState,
                             listState = folderListState,
+                            isAppInForeground = isAppInForeground,
                             targetScrollIndex = lastViewedIdx,
                             onTargetScrolled = { lastViewedIdx = -1 },
     clearSelectionTick = clearGridSelectionTick,
