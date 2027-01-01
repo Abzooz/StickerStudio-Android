@@ -10,6 +10,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 
@@ -23,21 +25,120 @@ data class WhatsAppStickerPack(
 )
 
 object WhatsAppStickerBridge {
-    val activePacks = mutableMapOf<String, WhatsAppStickerPack>()
+    val activePacks = linkedMapOf<String, WhatsAppStickerPack>()
+    private var loadedFromDisk = false
+    private var appContext: Context? = null
 
+    private fun dbFile(context: Context) = File(context.filesDir, "whatsapp_packs.json")
+
+    @Synchronized
+    fun ensureLoaded(context: Context): List<WhatsAppStickerPack> {
+        appContext = context.applicationContext
+        if (!loadedFromDisk) {
+            loadSavedPacks(context)
+        }
+        return activePacks.values.toList()
+    }
+
+    @Synchronized
+    fun loadSavedPacks(context: Context): List<WhatsAppStickerPack> {
+        appContext = context.applicationContext
+        activePacks.clear()
+        loadedFromDisk = true
+        val file = dbFile(context)
+        if (!file.exists()) return emptyList()
+
+        try {
+            val arr = JSONArray(file.readText(Charsets.UTF_8))
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("identifier")
+                val name = obj.optString("name")
+                val tray = obj.optString("trayIconFileName", "${id}_tray.png")
+                val isAnim = obj.optBoolean("isAnimated", true)
+                val customTrayPath = obj.optString("customTrayPath", "")
+                val stickersArr = obj.optJSONArray("stickers") ?: JSONArray()
+
+                val files = mutableListOf<File>()
+                for (j in 0 until stickersArr.length()) {
+                    val f = File(stickersArr.optString(j))
+                    if (f.exists() && f.isFile) files.add(f)
+                }
+
+                if (id.isNotBlank() && files.size >= 3) {
+                    val customTray = if (customTrayPath.isNotBlank()) File(customTrayPath).takeIf { it.exists() } else null
+                    activePacks[id] = WhatsAppStickerPack(
+                        identifier = id,
+                        name = name,
+                        trayIconFileName = tray,
+                        stickerFiles = files,
+                        customTrayFile = customTray,
+                        isAnimated = isAnim
+                    )
+                }
+            }
+        } catch (_: Exception) {}
+        return activePacks.values.toList()
+    }
+
+    @Synchronized
+    fun savePacks(context: Context) {
+        appContext = context.applicationContext
+        try {
+            val arr = JSONArray()
+            activePacks.values.forEach { pack ->
+                val obj = JSONObject()
+                obj.put("identifier", pack.identifier)
+                obj.put("name", pack.name)
+                obj.put("trayIconFileName", pack.trayIconFileName)
+                obj.put("isAnimated", pack.isAnimated)
+                obj.put("customTrayPath", pack.customTrayFile?.absolutePath ?: "")
+                val stickersArr = JSONArray()
+                pack.stickerFiles.forEach { stickersArr.put(it.absolutePath) }
+                obj.put("stickers", stickersArr)
+                arr.put(obj)
+            }
+            dbFile(context).writeText(arr.toString(2), Charsets.UTF_8)
+        } catch (_: Exception) {}
+    }
+
+    @Synchronized
+    fun registerAndSavePacks(context: Context, newPacks: List<WhatsAppStickerPack>) {
+        ensureLoaded(context)
+        newPacks.forEach { activePacks[it.identifier] = it }
+        savePacks(context)
+    }
+
+    // توافق مع الاستدعاءات الحالية داخل AppScreens
+    @Synchronized
     fun registerPack(pack: WhatsAppStickerPack) {
+        ensureLoadedFromKnownContext()
         activePacks[pack.identifier] = pack
+        appContext?.let { savePacks(it) }
     }
 
-    fun removePack(identifier: String) {
+    @Synchronized
+    fun removePack(context: Context, identifier: String) {
+        ensureLoaded(context)
         activePacks.remove(identifier)
+        savePacks(context)
     }
 
-    // تجهيز أيقونة 96x96 مطابقة تماماً لمواصفات واتساب
+    @Synchronized
+    fun removePack(identifier: String) {
+        ensureLoadedFromKnownContext()
+        activePacks.remove(identifier)
+        appContext?.let { savePacks(it) }
+    }
+
+    private fun ensureLoadedFromKnownContext() {
+        appContext?.let { ensureLoaded(it) }
+    }
+
     fun prepareTrayIcon(context: Context, pack: WhatsAppStickerPack): File {
-        val trayDir = File(context.cacheDir, "wa_trays").apply { mkdirs() }
+        val trayDir = File(context.filesDir, "wa_trays").apply { mkdirs() }
         val trayFile = File(trayDir, "${pack.identifier}_tray.png")
-        
+
         if (!trayFile.exists() || trayFile.length() == 0L) {
             try {
                 val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
@@ -88,7 +189,6 @@ class WhatsAppStickerProvider : ContentProvider() {
 
         fun setupMatcher(authority: String) {
             uriMatcher.addURI(authority, "metadata", METADATA)
-            // [الحل الأساسي]: السماح لواتساب بطلب الحزمة المحددة بالاسم
             uriMatcher.addURI(authority, "metadata/*", METADATA_PACK)
             uriMatcher.addURI(authority, "stickers/*", STICKERS)
             uriMatcher.addURI(authority, "stickers_asset/*/*", STICKERS_ASSET)
@@ -98,6 +198,7 @@ class WhatsAppStickerProvider : ContentProvider() {
     override fun onCreate(): Boolean {
         val authority = "${context?.packageName}.stickercontentprovider"
         setupMatcher(authority)
+        context?.let { WhatsAppStickerBridge.ensureLoaded(it) }
         return true
     }
 
@@ -106,6 +207,8 @@ class WhatsAppStickerProvider : ContentProvider() {
         selectionArgs: Array<out String>?, sortOrder: String?
     ): Cursor? {
         val ctx = context ?: return null
+        WhatsAppStickerBridge.ensureLoaded(ctx)
+
         return when (uriMatcher.match(uri)) {
             METADATA -> {
                 val cursor = MatrixCursor(arrayOf(
@@ -128,7 +231,6 @@ class WhatsAppStickerProvider : ContentProvider() {
                 cursor
             }
             METADATA_PACK -> {
-                // تلبية طلب واتساب عند فحص الحزمة المحددة
                 val packId = uri.lastPathSegment ?: return null
                 val pack = WhatsAppStickerBridge.activePacks[packId] ?: return null
                 val cursor = MatrixCursor(arrayOf(
@@ -167,6 +269,8 @@ class WhatsAppStickerProvider : ContentProvider() {
 
     override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor? {
         val ctx = context ?: return null
+        WhatsAppStickerBridge.ensureLoaded(ctx)
+
         if (uriMatcher.match(uri) == STICKERS_ASSET) {
             val segments = uri.pathSegments
             val packId = segments[1]
