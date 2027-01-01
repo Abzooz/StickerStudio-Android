@@ -2312,7 +2312,6 @@ fun AnimatedWebpView(file: File, modifier: Modifier = Modifier) {
 }
 
 @Composable
-@Composable
 fun WhatsAppPacksScreen(
     importFolderPath: String,
     importTick: Int,
