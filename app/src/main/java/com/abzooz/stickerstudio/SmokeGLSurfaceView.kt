@@ -24,22 +24,47 @@ class SmokeGLSurfaceView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null
 ) : GLSurfaceView(context, attrs) {
     private val renderer = SmokeRenderer()
+
+    var isPausedCustom: Boolean = false
+        set(value) {
+            field = value
+            // عند الإيقاف يتوقف كرت الشاشة عن الرسم تماماً (0% GPU)
+            renderMode = if (value) RENDERMODE_WHEN_DIRTY else RENDERMODE_CONTINUOUSLY
+        }
+
     init {
         setEGLContextClientVersion(2)
         preserveEGLContextOnPause = true
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
     }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // [تخفيض 75% من جهد GPU]: رسم الشيدر بنصف دقة الشاشة وتنعيمها تلقائياً
+        if (w > 0 && h > 0) {
+            holder.setFixedSize(w / 2, h / 2)
+        }
+    }
+
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        if (visibility == View.VISIBLE) onResume() else onPause()
+        if (visibility == View.VISIBLE && !isPausedCustom) onResume() else onPause()
     }
-    override fun onDetachedFromWindow() { onPause(); super.onDetachedFromWindow() }
+
+    override fun onDetachedFromWindow() {
+        onPause()
+        super.onDetachedFromWindow()
+    }
+
     fun updateTouch(x: Float, y: Float, touching: Boolean) {
+        if (isPausedCustom) return
         if (touching) { renderer.targetTouchX = x; renderer.targetTouchY = height - y }
         renderer.isTouching = touching
     }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (isPausedCustom) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> updateTouch(event.x, event.y, true)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> updateTouch(0f, 0f, false)
@@ -58,6 +83,11 @@ class SmokeGLSurfaceView @JvmOverloads constructor(
         @Volatile var targetTouchX = 0f; @Volatile var targetTouchY = 0f; @Volatile var isTouching = false
         private var currentTouchX = 0f; private var currentTouchY = 0f
         private var currentStrength = 0f; private var currentSpeed = 0.45f
+
+        // محدد سرعة الإطارات (30 إطاراً في الثانية لتوفير نصف الطاقة)
+        private var lastRenderTimeMs = 0L
+        private val frameIntervalMs = 33L // ~30 FPS
+
         private val vertices = floatArrayOf(-1f,-1f, 1f,-1f, -1f,1f, -1f,1f, 1f,-1f, 1f,1f)
         private val vertexBuffer: FloatBuffer = ByteBuffer.allocateDirect(vertices.size * 4)
             .order(ByteOrder.nativeOrder()).asFloatBuffer().put(vertices).apply { position(0) }
@@ -76,7 +106,7 @@ class SmokeGLSurfaceView @JvmOverloads constructor(
             }
             float fbm(vec2 p){
                 float v = 0.0, a = 0.5; mat2 rot = mat2(0.87758, 0.47942, -0.47942, 0.87758);
-                for(int i = 0; i < 5; ++i){ v += a * noise(p); p = rot * p * 2.0 + vec2(100.0); a *= 0.5; }
+                for(int i = 0; i < 4; ++i){ v += a * noise(p); p = rot * p * 2.0 + vec2(100.0); a *= 0.5; }
                 return v;
             }
             vec3 evalSmoke(vec2 su){
@@ -120,6 +150,7 @@ class SmokeGLSurfaceView @JvmOverloads constructor(
                 gl_FragColor = vec4(color, 1.0);
             }
         """.trimIndent()
+
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
             program = GLES20.glCreateProgram().also {
                 GLES20.glAttachShader(it, loadShader(GLES20.GL_VERTEX_SHADER, vs))
@@ -133,11 +164,20 @@ class SmokeGLSurfaceView @JvmOverloads constructor(
             mouseHandle = GLES20.glGetUniformLocation(program, "iMouse")
             strengthHandle = GLES20.glGetUniformLocation(program, "iStrength")
         }
+
         override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
             GLES20.glViewport(0, 0, width, height)
             screenWidth = width.toFloat(); screenHeight = height.toFloat(); lastFrameTime = System.nanoTime()
         }
+
         override fun onDrawFrame(gl: GL10?) {
+            val nowMs = System.currentTimeMillis()
+            val elapsed = nowMs - lastRenderTimeMs
+            if (elapsed < frameIntervalMs) {
+                try { Thread.sleep(frameIntervalMs - elapsed) } catch (_: Exception) {}
+            }
+            lastRenderTimeMs = System.currentTimeMillis()
+
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT); GLES20.glUseProgram(program)
             val now = System.nanoTime(); val dt = ((now - lastFrameTime) / 1e9f).coerceAtMost(0.1f); lastFrameTime = now
             currentSpeed += ((if (isTouching) 0.85f else 0.45f) - currentSpeed) * 0.06f
@@ -153,6 +193,7 @@ class SmokeGLSurfaceView @JvmOverloads constructor(
             GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6)
             GLES20.glDisableVertexAttribArray(positionHandle)
         }
+
         private fun loadShader(t: Int, code: String) = GLES20.glCreateShader(t).also {
             GLES20.glShaderSource(it, code); GLES20.glCompileShader(it)
         }
@@ -160,8 +201,15 @@ class SmokeGLSurfaceView @JvmOverloads constructor(
 }
 
 @Composable
-fun SmokeBackground(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun SmokeBackground(
+    isPaused: Boolean = false,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
     var smokeView by remember { mutableStateOf<SmokeGLSurfaceView?>(null) }
+    LaunchedEffect(isPaused) {
+        smokeView?.isPausedCustom = isPaused
+    }
     Box(
         modifier = modifier.fillMaxSize().pointerInput(Unit) {
             awaitPointerEventScope {
@@ -173,7 +221,11 @@ fun SmokeBackground(modifier: Modifier = Modifier, content: @Composable BoxScope
             }
         }
     ) {
-        AndroidView(factory = { ctx -> SmokeGLSurfaceView(ctx).also { smokeView = it } }, modifier = Modifier.fillMaxSize())
+        AndroidView(
+            factory = { ctx -> SmokeGLSurfaceView(ctx).also { smokeView = it } },
+            update = { it.isPausedCustom = isPaused },
+            modifier = Modifier.fillMaxSize()
+        )
         content()
     }
 }
