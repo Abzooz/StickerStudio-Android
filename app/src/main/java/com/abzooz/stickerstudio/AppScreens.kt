@@ -1434,6 +1434,8 @@ fun FolderGridScreen(
     itemsState: MutableState<List<StickerFileItem>>,
     gridState: LazyGridState,
     listState: LazyListState,
+    targetScrollIndex: Int = -1,
+    onTargetScrolled: () -> Unit = {},
     onToast: (String) -> Unit,
     onOpenSticker: (List<StickerFileItem>, Int) -> Unit,
     onRequestFolderPicker: (BrowserMode, List<StickerFileItem>) -> Unit
@@ -1473,6 +1475,17 @@ fun FolderGridScreen(
                 "date-asc" -> a.modified.compareTo(b.modified)
                 else -> a.name.compareTo(b.name, true)
             }
+        }
+    }
+
+    LaunchedEffect(targetScrollIndex, filtered.size) {
+        if (targetScrollIndex in filtered.indices) {
+            if (viewMode == "grid") {
+                gridState.scrollToItem(targetScrollIndex)
+            } else {
+                listState.scrollToItem(targetScrollIndex)
+            }
+            onTargetScrolled()
         }
     }
 
