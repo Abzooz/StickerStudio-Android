@@ -416,6 +416,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                             startIndex = viewerStartIdx,
                             onToast = toast,
                             onTitleChanged = { nm -> currentViewerTitle = nm },
+                            onPageChanged = { page -> lastViewedIdx = page },
                             onItemsChanged = { upd ->
                                 viewerItems = upd; gridReload++
                                 if (upd.isEmpty() && navStack.size > 1) navStack.removeAt(navStack.size - 1)
