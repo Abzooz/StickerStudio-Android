@@ -2237,33 +2237,56 @@ fun UseStickersScreen(onSelectWhatsApp: () -> Unit) {
 }
 
 // دالة الفحص الذكي التلقائي لشروط واتساب
+// دالة الفحص الذكي التلقائي لشروط واتساب
 fun validateStickerForWhatsApp(file: File): Boolean {
     if (!file.exists() || !file.isFile) return false
-
-    // 1. فحص الحجم: يجب أن يكون أقل من 495 كيلوبايت (شرط واتساب الصارم)
     if (file.length() <= 0 || file.length() > 495 * 1024) return false
 
-    // 2. فحص ترويسة ملف WebP للتأكد من سلامة وصحة الملف
     try {
         val header = ByteArray(12)
         file.inputStream().use { it.read(header) }
         val isRiff = header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() && header[2] == 'F'.code.toByte() && header[3] == 'F'.code.toByte()
         val isWebp = header[8] == 'W'.code.toByte() && header[9] == 'E'.code.toByte() && header[10] == 'B'.code.toByte() && header[11] == 'P'.code.toByte()
         if (!isRiff || !isWebp) return false
-    } catch (_: Exception) {
-        return false
-    }
+    } catch (_: Exception) { return false }
 
-    // 3. فحص الأبعاد: التأكد من أنها 512x512 بكسل
     try {
         val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeFile(file.absolutePath, options)
         if (options.outWidth != 512 || options.outHeight != 512) return false
-    } catch (_: Exception) {
-        return false
-    }
+    } catch (_: Exception) { return false }
 
     return true
+}
+
+// عارض الملصقات المتحركة الأصلي بدقة 100%
+@Composable
+fun AnimatedWebpView(file: File, modifier: Modifier = Modifier) {
+    androidx.compose.ui.viewinterop.AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            android.widget.ImageView(ctx).apply {
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            }
+        },
+        update = { imageView ->
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                try {
+                    val source = android.graphics.ImageDecoder.createSource(file)
+                    val drawable = android.graphics.ImageDecoder.decodeDrawable(source)
+                    imageView.setImageDrawable(drawable)
+                    if (drawable is android.graphics.drawable.AnimatedImageDrawable) {
+                        drawable.repeatCount = android.graphics.drawable.AnimatedImageDrawable.REPEAT_INFINITE
+                        drawable.start()
+                    }
+                } catch (_: Exception) {
+                    imageView.setImageBitmap(android.graphics.BitmapFactory.decodeFile(file.absolutePath))
+                }
+            } else {
+                imageView.setImageBitmap(android.graphics.BitmapFactory.decodeFile(file.absolutePath))
+            }
+        }
+    )
 }
 
 @Composable
@@ -2276,37 +2299,70 @@ fun WhatsAppPacksScreen(
     var packs by remember { mutableStateOf<List<WhatsAppStickerPack>>(emptyList()) }
     var editingPack by remember { mutableStateOf<WhatsAppStickerPack?>(null) }
     var editNameInput by remember { mutableStateOf("") }
-    var totalValidCount by remember { mutableIntStateOf(0) }
-    var totalExcludedCount by remember { mutableIntStateOf(0) }
+    var deletePackConfirm by remember { mutableStateOf<WhatsAppStickerPack?>(null) }
+    var viewedPackId by remember { mutableStateOf<String?>(null) } // الحزمة المفتوحة حالياً
 
-    // فحص المجلد وتنقيته وتقسيمه تلقائياً
+    // الحزمة المفتوحة حالياً للتفاصيل
+    val currentViewedPack = packs.find { it.identifier == viewedPackId }
+
+    // لاقط إضافة ملصقات جديدة للحزمة من ملفات الهاتف
+    val addStickerPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        currentViewedPack?.let { p ->
+            if (uris.isEmpty()) return@rememberLauncherForActivityResult
+            var addedCount = 0
+            val updatedList = p.stickerFiles.toMutableList()
+
+            for (uri in uris) {
+                if (updatedList.size >= 30) {
+                    onToast("تم الوصول للحد الأقصى (30 ملصقاً)")
+                    break
+                }
+                try {
+                    val temp = File(context.cacheDir, "added_${System.currentTimeMillis()}_${addedCount}.webp")
+                    context.contentResolver.openInputStream(uri)?.use { inp ->
+                        temp.outputStream().use { out -> inp.copyTo(out) }
+                    }
+                    if (validateStickerForWhatsApp(temp)) {
+                        updatedList.add(temp)
+                        addedCount++
+                    } else {
+                        temp.delete()
+                    }
+                } catch (_: Exception) {}
+            }
+
+            if (addedCount > 0) {
+                p.stickerFiles = updatedList
+                packs = packs.toList()
+                onToast("تمت إضافة $addedCount ملصقات للحزمة ✓")
+            } else {
+                onToast("الملصقات المختارة غير متوافقة مع شروط واتساب (512x512 أو >495KB)")
+            }
+        }
+    }
+
+    // فحص المجلد وتقسيمه تلقائياً عند البدء
     LaunchedEffect(folderPath) {
         val dir = File(folderPath)
         val allFiles = dir.listFiles { f ->
             f.isFile && f.extension.equals("webp", ignoreCase = true)
         }?.toList() ?: emptyList()
 
-        // تطبيق الفلتر الذكي: استبعاد أي ملف لا يطابق الشروط تلقائياً
         val validWebpFiles = allFiles.filter { validateStickerForWhatsApp(it) }.sortedBy { it.name }
-        totalValidCount = validWebpFiles.size
-        totalExcludedCount = allFiles.size - validWebpFiles.size
 
         if (validWebpFiles.size < 3) {
-            onToast("لا توجد ملصقات كافية مطابقة لشروط واتساب (المطلوب 3 على الأقل)")
+            onToast("لا توجد ملصقات كافية صالحة لواتساب (المطلوب 3 على الأقل)")
             packs = emptyList()
         } else {
             val baseName = dir.name.ifBlank { "حزمة" }
-
-            // تقسيم الملصقات إلى مجموعات بحد أقصى 30 وبحد أدنى 3
             val chunks = validWebpFiles.chunked(30).toMutableList()
 
-            // إذا كانت الحزمة الأخيرة أقل من 3 ملصقات، ندمجها مع الحزمة السابقة لتفادي رفض واتساب
             if (chunks.size > 1 && chunks.last().size < 3) {
                 val lastFew = chunks.removeAt(chunks.lastIndex)
                 chunks[chunks.lastIndex] = (chunks.last() + lastFew).take(30)
             }
 
-            val generated = chunks.mapIndexed { idx, files ->
+            packs = chunks.mapIndexed { idx, files ->
                 val id = "${dir.name}_pack_${idx + 1}".replace(Regex("[^A-Za-z0-9_]"), "_")
                 val pack = WhatsAppStickerPack(
                     identifier = id,
@@ -2318,13 +2374,6 @@ fun WhatsAppPacksScreen(
                 WhatsAppStickerBridge.registerPack(pack)
                 pack
             }
-            packs = generated
-
-            if (totalExcludedCount > 0) {
-                onToast("تم قبول $totalValidCount ملصقاً (واستبعاد $totalExcludedCount مخالف للشروط تلقائياً)")
-            } else {
-                onToast("جميع الملصقات ($totalValidCount) مطابقة لشروط واتساب ✓")
-            }
         }
     }
 
@@ -2334,79 +2383,199 @@ fun WhatsAppPacksScreen(
             .padding(top = 78.dp, start = 14.dp, end = 14.dp, bottom = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Card(
-            Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0x3300D4B4))
-        ) {
-            Row(
-                Modifier.padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+        // ==========================================
+        // 1. شاشة تفاصيل الحزمة وعرض ملصقاتها المتحركة
+        // ==========================================
+        if (currentViewedPack != null) {
+            // شريط العنوان العلوي للحزمة مع زر الرجوع لقائمة الحزم
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color(0x3300D4B4))
             ) {
-                Column {
-                    Text("📁 ${File(folderPath).name}", color = Color(0xFF00D4B4), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text(
-                        if (totalExcludedCount > 0) "$totalValidCount ملصقاً صالحاً (تم استبعاد $totalExcludedCount)"
-                        else "$totalValidCount ملصقاً جاهزاً لواتساب",
-                        color = Color.LightGray,
-                        fontSize = 11.5.sp
-                    )
-                }
-                Text("${packs.size} حزم", color = Color(0xFF86EFAC), fontWeight = FontWeight.Bold, fontSize = 13.sp)
-            }
-        }
-
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            items(packs) { pack ->
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, Color(0x22FFFFFF))
+                Row(
+                    Modifier.padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    IconButton(
+                        onClick = { viewedPackId = null },
+                        modifier = Modifier.size(36.dp).clip(CircleShape).background(Color(0x3300D4B4))
                     ) {
-                        Box(
+                        Icon(Icons.Default.ArrowForward, "رجوع", tint = Color.White)
+                    }
+
+                    Column(Modifier.weight(1f)) {
+                        Text(currentViewedPack.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("${currentViewedPack.stickerFiles.size} من 30 ملصقاً", color = Color(0xFF5EEAD4), fontSize = 11.5.sp)
+                    }
+
+                    Button(
+                        onClick = { onInstallPack(currentViewedPack) },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.Add, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("إضافة لواتساب", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // شبكة عرض ملصقات الحزمة (متحركة) مع إمكانية الحذف والإضافة
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // زر إضافة ملصق جديد للحزمة (يظهر كبطاقة أولى)
+                if (currentViewedPack.stickerFiles.size < 30) {
+                    item {
+                        Card(
                             Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0x2200D4B4))
-                                .border(1.dp, Color(0x6600D4B4), RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .aspectRatio(1f)
+                                .clickable { addStickerPicker.launch("image/webp") },
+                            colors = CardDefaults.cardColors(containerColor = Color(0x2200D4B4)),
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.2.dp, Color(0x6600D4B4))
                         ) {
-                            Text("✨", fontSize = 20.sp)
+                            Column(
+                                Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(Icons.Default.Add, null, tint = Color(0xFF5EEAD4), modifier = Modifier.size(28.dp))
+                                Spacer(Modifier.height(4.dp))
+                                Text("إضافة ملصق", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
+                    }
+                }
 
-                        Column(Modifier.weight(1f)) {
-                            Text(pack.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("${pack.stickerFiles.size} ملصقاً (متحركة)", color = Color(0xFF5EEAD4), fontSize = 12.sp)
+                // عرض الملصقات الحالية (متحركة)
+                itemsIndexed(currentViewedPack.stickerFiles) { idx, file ->
+                    Card(
+                        Modifier.fillMaxWidth().aspectRatio(1f),
+                        colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, Color(0x22FFFFFF))
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            // عرض الملصق متحركاً بحركته الكاملة
+                            AnimatedWebpView(file = file, modifier = Modifier.fillMaxSize().padding(6.dp))
+
+                            // زر حذف الملصق الفردي من الحزمة (✕)
+                            IconButton(
+                                onClick = {
+                                    if (currentViewedPack.stickerFiles.size <= 3) {
+                                        onToast("واتساب يشترط 3 ملصقات على الأقل في الحزمة")
+                                    } else {
+                                        currentViewedPack.stickerFiles = currentViewedPack.stickerFiles.filterIndexed { i, _ -> i != idx }
+                                        packs = packs.toList()
+                                        onToast("تم حذف الملصق من الحزمة")
+                                    }
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(4.dp)
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xDDEF4444))
+                            ) {
+                                Icon(Icons.Default.Close, "حذف", tint = Color.White, modifier = Modifier.size(14.dp))
+                            }
                         }
+                    }
+                }
+            }
 
-                        // رمز القلم ✏️ لتعديل اسم الحزمة
-                        IconButton(
-                            onClick = {
-                                editingPack = pack
-                                editNameInput = pack.name
-                            },
-                            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x22FFFFFF))
+        } else {
+            // ==========================================
+            // 2. قائمة الحزم المقسمة الرئيسية
+            // ==========================================
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color(0x3300D4B4))
+            ) {
+                Row(
+                    Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column {
+                        Text("📁 ${File(folderPath).name}", color = Color(0xFF00D4B4), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("اضغط على أي حزمة لاستعراض ملصقاتها", color = Color.LightGray, fontSize = 11.5.sp)
+                    }
+                    Text("${packs.size} حزم", color = Color(0xFF86EFAC), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(packs) { pack ->
+                    Card(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { viewedPackId = pack.identifier }, // فتح عناصر الحزمة عند الضغط
+                        colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, Color(0x22FFFFFF))
+                    ) {
+                        Row(
+                            Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(Icons.Default.Edit, "تعديل", tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
+                            Box(
+                                Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0x2200D4B4))
+                                    .border(1.dp, Color(0x6600D4B4), RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("✨", fontSize = 20.sp)
+                            }
 
-                        // زر الإضافة لواتساب
-                        IconButton(
-                            onClick = { onInstallPack(pack) },
-                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF25D366))
-                        ) {
-                            Icon(Icons.Default.Add, "إضافة لواتساب", tint = Color.White, modifier = Modifier.size(20.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(pack.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text("${pack.stickerFiles.size} ملصقاً (اضغط للعرض)", color = Color(0xFF5EEAD4), fontSize = 11.5.sp)
+                            }
+
+                            // 1. رمز القلم ✏️ لتعديل اسم الحزمة
+                            IconButton(
+                                onClick = {
+                                    editingPack = pack
+                                    editNameInput = pack.name
+                                },
+                                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x22FFFFFF))
+                            ) {
+                                Icon(Icons.Default.Edit, "تعديل", tint = Color.White, modifier = Modifier.size(17.dp))
+                            }
+
+                            // 2. زر حذف الحزمة بالكامل 🗑️
+                            IconButton(
+                                onClick = { deletePackConfirm = pack },
+                                modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x22EF4444))
+                            ) {
+                                Icon(Icons.Default.Delete, "حذف الحزمة", tint = Color(0xFFFF8293), modifier = Modifier.size(17.dp))
+                            }
+
+                            // 3. زر الإضافة السريعة لواتساب ➕
+                            IconButton(
+                                onClick = { onInstallPack(pack) },
+                                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF25D366))
+                            ) {
+                                Icon(Icons.Default.Add, "إضافة لواتساب", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
                         }
                     }
                 }
@@ -2414,9 +2583,31 @@ fun WhatsAppPacksScreen(
         }
     }
 
-    // نافذة تعديل اسم الحزمة (رمز القلم ✏️)
-    // نافذة تعديل الحزمة (الاسم + الأيقونة) ✏️
-    // نافذة تعديل اسم الحزمة فقط ✏️ (بسيطة ومباشرة)
+    // نافذة تأكيد حذف الحزمة 🗑️
+    deletePackConfirm?.let { packToDelete ->
+        AlertDialog(
+            onDismissRequest = { deletePackConfirm = null },
+            title = { Text("حذف الحزمة") },
+            text = { Text("هل تريد إزالة حزمة [${packToDelete.name}] من القائمة؟") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        WhatsAppStickerBridge.removePack(packToDelete.identifier)
+                        packs = packs.filterNot { it.identifier == packToDelete.identifier }
+                        deletePackConfirm = null
+                        onToast("تم حذف الحزمة من القائمة")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                ) { Text("حذف") }
+            },
+            dismissButton = {
+                OutlinedButton(onClick = { deletePackConfirm = null }) { Text("إلغاء") }
+            },
+            containerColor = Color(0xFF161A22)
+        )
+    }
+
+    // نافذة تعديل اسم الحزمة ✏️
     editingPack?.let { ep ->
         AlertDialog(
             onDismissRequest = { editingPack = null },
@@ -2436,7 +2627,7 @@ fun WhatsAppPacksScreen(
                         val n = editNameInput.trim()
                         if (n.isNotEmpty()) {
                             ep.name = n
-                            packs = packs.toList() // تحديث القائمة
+                            packs = packs.toList()
                             onToast("تم تغيير اسم الحزمة")
                         }
                         editingPack = null
