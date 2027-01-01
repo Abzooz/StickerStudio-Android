@@ -110,10 +110,20 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     LaunchedEffect(toastSeq) { if (toastMsg != null) { delay(2300); toastMsg = null } }
 
     val lifecycleOwner = LocalLifecycleOwner.current
+    var isAppInForeground by remember { mutableStateOf(true) }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                gridReload++
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    isAppInForeground = true
+                    gridReload++
+                }
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
+                    // تجميد كل شيء فوراً عند الخروج للهوم أو قفل الشاشة
+                    isAppInForeground = false
+                }
+                else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -387,7 +397,8 @@ fun AppNavigation(onFinishApp: () -> Unit) {
 
     MaterialTheme(colorScheme = appColors) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            SmokeBackground {
+            val shouldPauseSmoke = !isAppInForeground || screen == ScreenType.FOLDER_GRID || screen == ScreenType.GALLERY
+                SmokeBackground(isPaused = shouldPauseSmoke) {
                 Box(Modifier.fillMaxSize()) {
                     when (screen) {
                         ScreenType.HOME -> HomeScreen(
