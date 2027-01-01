@@ -401,9 +401,11 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                             itemsState = folderItemsState,
                             gridState = folderGridState,
                             listState = folderListState,
+                            targetScrollIndex = lastViewedIdx,
+                            onTargetScrolled = { lastViewedIdx = -1 },
                             onToast = toast,
                             onOpenSticker = { items, idx ->
-                                viewerItems = items; viewerStartIdx = idx
+                                viewerItems = items; viewerStartIdx = idx; lastViewedIdx = idx
                                 currentViewerTitle = items.getOrNull(idx)?.name ?: ""
                                 navStack.add(ScreenType.SINGLE_VIEWER)
                             },
