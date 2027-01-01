@@ -30,6 +30,12 @@ object SettingsManager {
     fun getFolderPath(c: Context, k: String, def: String = "") = sp(c).getString(k, def) ?: def
     fun setFolderPath(c: Context, k: String, p: String) = sp(c).edit().putString(k, p).apply()
 
+    fun getWebpQuality(c: Context) = sp(c).getInt("webp_quality", 45).coerceIn(10, 95)
+    fun setWebpQuality(c: Context, v: Int) = sp(c).edit().putInt("webp_quality", v).apply()
+
+    fun getWebpFps(c: Context) = sp(c).getInt("webp_fps", 18).coerceIn(8, 30)
+    fun setWebpFps(c: Context, v: Int) = sp(c).edit().putInt("webp_fps", v).apply()
+
     fun getFolderDisplayName(path: String): String {
         if (path.isBlank()) return "غير محدد"
         if (path.startsWith("content://")) {
