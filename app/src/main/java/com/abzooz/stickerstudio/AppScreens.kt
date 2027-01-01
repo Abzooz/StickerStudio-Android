@@ -1926,23 +1926,41 @@ fun FolderGridScreen(
 }
 
 @Composable
-private fun StickerThumbnail(item: StickerFileItem, isActive: Boolean) {
+private fun StickerThumbnail(
+    item: StickerFileItem,
+    isActive: Boolean,
+    isScrolling: Boolean = false,
+    isAppInForeground: Boolean = true
+) {
     val context = LocalContext.current
     var jsonStr by remember(item.path) { mutableStateOf<String?>(null) }
-    LaunchedEffect(item.path) { if (item.isUri) jsonStr = FileOperations.readText(context, item) }
+    LaunchedEffect(item.path) {
+        if (item.isUri) jsonStr = FileOperations.readText(context, item)
+    }
+
+    // تفعيل الكاش في الذاكرة حتى لا يعاد فك تشفير JSON إطلاقاً
     val comp by rememberLottieComposition(
-        if (!item.isUri) LottieCompositionSpec.File(item.path)
-        else LottieCompositionSpec.JsonString(jsonStr ?: "{}")
+        spec = if (!item.isUri) LottieCompositionSpec.File(item.path)
+               else LottieCompositionSpec.JsonString(jsonStr ?: "{}"),
+        cacheKey = item.path
     )
+
+    // الحركة تعمل فقط: إذا كان الملصق ضمن الـ 20، والتمرير متوقف، والتطبيق مفتوح في الواجهة
+    val shouldPlay = isActive && !isScrolling && isAppInForeground
+
     if (comp != null) {
-        LottieAnimation(comp, iterations = LottieConstants.IterateForever, isPlaying = isActive, modifier = Modifier.fillMaxSize(0.92f))
+        LottieAnimation(
+            composition = comp,
+            iterations = LottieConstants.IterateForever,
+            isPlaying = shouldPlay,
+            modifier = Modifier.fillMaxSize(0.92f)
+        )
     } else {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Color(0xFF00D4B4))
         }
     }
 }
-
 @Composable
 fun SingleViewerScreen(
     items: List<StickerFileItem>,
