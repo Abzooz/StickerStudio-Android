@@ -1503,6 +1503,7 @@ fun FolderGridScreen(
     onTargetScrolled: () -> Unit = {},
     clearSelectionTick: Int = 0,
     onSelectionModeChanged: (Boolean) -> Unit = {},
+    isAppInForeground: Boolean = true,
     onToast: (String) -> Unit,
     onOpenSticker: (List<StickerFileItem>, Int) -> Unit,
     onRequestFolderPicker: (BrowserMode, List<StickerFileItem>) -> Unit
@@ -1604,23 +1605,29 @@ fun FolderGridScreen(
         }.collect { visibleStickerIndices = it }
     }
 
-    val activeRange = remember(viewMode, filtered, visibleStickerIndices) {
-        if (filtered.isEmpty()) {
-            IntRange.EMPTY
-        } else if (visibleStickerIndices.isEmpty()) {
-            0..(filtered.size.coerceAtMost(40) - 1)
-        } else {
-            val first = visibleStickerIndices.minOrNull() ?: 0
-            val last = visibleStickerIndices.maxOrNull() ?: first
-            var rangeStart = (first - 10).coerceAtLeast(0)
-            var rangeEnd = (last + 10).coerceAtMost(filtered.lastIndex)
-            if (rangeEnd - rangeStart + 1 > 40) {
+    // اكتشاف التمرير السريع: يتجمد الأنيميشن تلقائياً أثناء السحب السريع
+    val isScrolling by remember {
+        derivedStateOf {
+            if (viewMode == "grid") gridState.isScrollInProgress else listState.isScrollInProgress
+        }
+    }
+
+    // حصر الملصقات المتحركة بـ 20 ملصقاً فقط كحد أقصى للأقرب للشاشة
+    val activeRange by remember(viewMode, filtered, visibleStickerIndices) {
+        derivedStateOf {
+            if (filtered.isEmpty()) {
+                IntRange.EMPTY
+            } else if (visibleStickerIndices.isEmpty()) {
+                0..(filtered.size.coerceAtMost(20) - 1)
+            } else {
+                val first = visibleStickerIndices.minOrNull() ?: 0
+                val last = visibleStickerIndices.maxOrNull() ?: first
                 val visibleCount = (last - first + 1).coerceAtMost(20)
-                rangeStart = (first - 10).coerceAtLeast(0)
-                rangeEnd = (rangeStart + 39).coerceAtMost(filtered.lastIndex)
-                if (rangeEnd < last) rangeStart = (last - 39).coerceAtLeast(0)
+                val padding = ((20 - visibleCount) / 2).coerceAtLeast(0)
+                val start = (first - padding).coerceAtLeast(0)
+                val end = (start + 19).coerceAtMost(filtered.lastIndex)
+                start..end
             }
-            rangeStart..rangeEnd
         }
     }
 
@@ -1779,7 +1786,12 @@ fun FolderGridScreen(
                         ) {
                             Column(Modifier.fillMaxSize()) {
                                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    StickerThumbnail(item, isActive = idx in activeRange)
+                                    StickerThumbnail(
+                        item = item,
+                        isActive = idx in activeRange,
+                        isScrolling = isScrolling,
+                        isAppInForeground = isAppInForeground
+                    )
                                     if (isSel) Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF00E5C3), modifier = Modifier.align(Alignment.TopStart).padding(3.dp).size(18.dp))
                                     if (favNames.contains(item.name)) Text("★", color = GoldStarColor, fontSize = 13.sp, modifier = Modifier.align(Alignment.TopEnd).padding(3.dp))
                                 }
@@ -1817,7 +1829,12 @@ fun FolderGridScreen(
                             colors = CardDefaults.cardColors(containerColor = CardGlassBackground)
                         ) {
                             Row(Modifier.fillMaxSize().padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Box(Modifier.fillMaxHeight().aspectRatio(1f), contentAlignment = Alignment.Center) { StickerThumbnail(item, isActive = idx in activeRange) }
+                                Box(Modifier.fillMaxHeight().aspectRatio(1f), contentAlignment = Alignment.Center) { StickerThumbnail(
+                        item = item,
+                        isActive = idx in activeRange,
+                        isScrolling = isScrolling,
+                        isAppInForeground = isAppInForeground
+                    ) }
                                 Text(item.name, color = Color.White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                 if (favNames.contains(item.name)) Text("★", color = GoldStarColor, fontSize = 16.sp)
                             }
