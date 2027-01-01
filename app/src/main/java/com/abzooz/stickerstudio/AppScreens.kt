@@ -171,125 +171,80 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     var webpQuality by remember { mutableIntStateOf(SettingsManager.getWebpQuality(context)) }
     var webpFps by remember { mutableIntStateOf(SettingsManager.getWebpFps(context)) }
 
-    fun startFolderConversion(folderPath: String, isUri: Boolean) {
+    var selectedConvertFormats by remember { mutableStateOf(setOf<String>()) }
+
+    fun startFolderConversion(folderPath: String, isUri: Boolean, formats: Set<String>) {
+        if (formats.isEmpty()) { toast("حدد صيغة GIF أو WebP أولاً"); return }
         convertJob?.cancel()
         convertJob = scope.launch {
             isFolderConvertingActive = true
-            convertProgress = 0
-            convertOk = 0
-            convertFail = 0
-            convertLogs = emptyList()
-            convertStatusText = "جاري فحص المجلد..."
-
+            convertProgress = 0; convertOk = 0; convertFail = 0
+            convertLogs = emptyList(); convertStatusText = "جاري فحص المجلد..."
             try {
                 val filesToConvert: List<StickerFileItem> = if (isUri) {
-                    val doc = DocumentFile.fromTreeUri(context, Uri.parse(folderPath))
-                    doc?.listFiles()?.filter {
-                        val n = it.name?.lowercase() ?: ""
-                        !it.isDirectory && (n.endsWith(".json") || n.endsWith(".tgs"))
-                    }?.map {
-                        StickerFileItem(it.name ?: "sticker", it.uri.toString(), true, it.length(), it.lastModified())
-                    } ?: emptyList()
+                    DocumentFile.fromTreeUri(context, Uri.parse(folderPath))?.listFiles()
+                        ?.filter { !it.isDirectory && (it.name?.endsWith(".json", true) == true || it.name?.endsWith(".tgs", true) == true) }
+                        ?.map { StickerFileItem(it.name ?: "sticker", it.uri.toString(), true, it.length(), it.lastModified()) } ?: emptyList()
                 } else {
-                    val dir = File(folderPath)
-                    dir.listFiles()?.filter {
-                        val n = it.name.lowercase()
-                        it.isFile && (n.endsWith(".json") || n.endsWith(".tgs"))
-                    }?.map {
-                        StickerFileItem(it.name, it.absolutePath, false, it.length(), it.lastModified())
-                    } ?: emptyList()
+                    File(folderPath).listFiles()?.filter { it.isFile && (it.name.endsWith(".json", true) || it.name.endsWith(".tgs", true)) }
+                        ?.map { StickerFileItem(it.name, it.absolutePath, false, it.length(), it.lastModified()) } ?: emptyList()
                 }
-
-                if (filesToConvert.isEmpty()) {
-                    convertStatusText = "المجلد لا يحتوي على ملصقات JSON أو TGS"
-                    toast("لم يتم العثور على ملصقات في المجلد")
-                    return@launch
-                }
-
-                val total = filesToConvert.size
+                if (filesToConvert.isEmpty()) { convertStatusText = "المجلد لا يحتوي على ملصقات JSON أو TGS"; toast("لم يتم العثور على ملصقات في المجلد"); return@launch }
                 val folderName = SettingsManager.getFolderDisplayName(folderPath)
-                FolderConversionNotification.showProgress(context, folderName, 0, total, 0, 0)
-                convertStatusText = "جاري تحويل 0 من $total..."
-                val doneCount = AtomicInteger(0)
-                val okCounter = AtomicInteger(0)
-                val failCounter = AtomicInteger(0)
-                val syncedLogs = Collections.synchronizedList(mutableListOf<LogEntry>())
+                val total = filesToConvert.size * formats.size
+                val done = AtomicInteger(0); val ok = AtomicInteger(0); val fail = AtomicInteger(0)
+                val logs = Collections.synchronizedList(mutableListOf<LogEntry>())
                 val semaphore = Semaphore(3)
-
-                val destBase = SettingsManager.getFolderPath(context, "folder_convert", "")
-                    .ifBlank { File(Environment.getExternalStorageDirectory(), "Download/StickerStudio_WebP").absolutePath }
-                val finalDest = JsonToWebpConverter.prepareOutputSubFolder(context, destBase, folderName)
-
+                val base = SettingsManager.getFolderPath(context, "folder_convert", "")
+                    .ifBlank { File(Environment.getExternalStorageDirectory(), "Download/StickerStudio_Converted").absolutePath }
+                val webpDest = if ("WebP" in formats) JsonToWebpConverter.prepareOutputSubFolder(context, JsonToWebpConverter.prepareOutputSubFolder(context, base, "WebP"), folderName) else ""
+                val gifDest = if ("GIF" in formats) JsonToWebpConverter.prepareOutputSubFolder(context, JsonToWebpConverter.prepareOutputSubFolder(context, base, "GIF"), folderName) else ""
+                FolderConversionNotification.showProgress(context, folderName, 0, total, 0, 0)
                 coroutineScope {
-                    val tasks = filesToConvert.map { item ->
+                    filesToConvert.flatMap { item -> formats.map { format ->
                         async(Dispatchers.Default) {
                             semaphore.withPermit {
                                 coroutineContext.ensureActive()
-                                val baseName = item.name.substringBeforeLast('.', item.name)
+                                val name = item.name.substringBeforeLast('.', item.name)
                                 try {
-                                    if (item.name.endsWith(".tgs", ignoreCase = true)) {
-                                        val bytes = if (item.isUri) {
-                                            context.contentResolver.openInputStream(Uri.parse(item.path))?.use { it.readBytes() }
-                                        } else File(item.path).readBytes()
-                                        if (bytes != null) {
-                                            StickerConverter.convertBytesToLottieJson(context, bytes, item.name, baseName)
-                                            JsonToWebpConverter.convertUriToWebpAndSave(
-                                                context = context,
-                                                uri = if (item.isUri) Uri.parse(item.path) else Uri.fromFile(File(item.path)),
-                                                destFolder = finalDest,
-                                                outputSize = 512,
-                                                quality = webpQuality,
-                                                fps = webpFps
-                                            )
-                                            okCounter.incrementAndGet()
-                                            syncedLogs.add(LogEntry("$baseName.webp", true))
-                                        } else throw IllegalStateException("خطأ قراءة")
-                                    } else {
-                                        JsonToWebpConverter.convertStickerItemToWebp(
-                                            context = context,
-                                            item = item,
-                                            destFolder = finalDest,
-                                            outputSize = 512,
-                                            quality = webpQuality,
-                                            fps = webpFps
-                                        )
-                                        okCounter.incrementAndGet()
-                                        syncedLogs.add(LogEntry("$baseName.webp", true))
+                                    when (format) {
+                                        "WebP" -> {
+                                            if (item.name.endsWith(".tgs", true)) {
+                                                val bytes = if (item.isUri) context.contentResolver.openInputStream(Uri.parse(item.path))?.use { it.readBytes() } else File(item.path).readBytes()
+                                                if (bytes == null) throw IllegalStateException("خطأ قراءة")
+                                                StickerConverter.convertBytesToLottieJson(context, bytes, item.name, name)
+                                                JsonToWebpConverter.convertUriToWebpAndSave(context, if (item.isUri) Uri.parse(item.path) else Uri.fromFile(File(item.path)), webpDest, 512, webpQuality, webpFps)
+                                            } else JsonToWebpConverter.convertStickerItemToWebp(context, item, webpDest, 512, webpQuality, webpFps)
+                                            logs.add(LogEntry("$name.webp", true))
+                                        }
+                                        "GIF" -> {
+                                            JsonToGifConverter.convertStickerItemToGif(context, item, gifDest, 512, webpQuality, webpFps)
+                                            logs.add(LogEntry("$name.gif", true))
+                                        }
                                     }
-                                } catch (ce: CancellationException) {
-                                    throw ce
-                                } catch (_: Exception) {
-                                    failCounter.incrementAndGet()
-                                    syncedLogs.add(LogEntry(item.name, false))
-                                } finally {
-                                    val curDone = doneCount.incrementAndGet()
-                                    convertProgress = ((curDone * 100) / total.coerceAtLeast(1)).coerceIn(0, 100)
-                                    convertOk = okCounter.get()
-                                    convertFail = failCounter.get()
-                                    convertLogs = synchronized(syncedLogs) { syncedLogs.toList() }
-                                    convertStatusText = "جاري تحويل $curDone من $total ملصق..."
-                                    FolderConversionNotification.showProgress(context, folderName, curDone, total, okCounter.get(), failCounter.get())
+                                    ok.incrementAndGet()
+                                } catch (ce: CancellationException) { throw ce }
+                                catch (e: Exception) { fail.incrementAndGet(); logs.add(LogEntry("$name.$format", false)) }
+                                finally {
+                                    val n = done.incrementAndGet()
+                                    convertProgress = n * 100 / total.coerceAtLeast(1)
+                                    convertOk = ok.get(); convertFail = fail.get()
+                                    convertLogs = synchronized(logs) { logs.toList() }
+                                    convertStatusText = "جاري تحويل $n من $total..."
+                                    FolderConversionNotification.showProgress(context, folderName, n, total, ok.get(), fail.get())
                                 }
                             }
                         }
-                    }
-                    tasks.awaitAll()
+                    }}.awaitAll()
                 }
                 convertStatusText = "اكتمل التحويل (نجح $convertOk · فشل $convertFail)"
                 FolderConversionNotification.showComplete(context, folderName, total, convertOk, convertFail)
-                toast("اكتمل التحويل: نجح $convertOk من $total")
+                toast("اكتمل التحويل: نجح $convertOk · فشل $convertFail")
             } catch (ce: CancellationException) {
-                convertStatusText = "تم إيقاف التحويل"
-                FolderConversionNotification.showCancelled(context)
-                throw ce
+                convertStatusText = "تم إيقاف التحويل"; FolderConversionNotification.showCancelled(context); throw ce
             } catch (e: Exception) {
-                convertStatusText = "تعذر إكمال التحويل"
-                FolderConversionNotification.showFailed(context, e.message ?: "حدث خطأ")
-                toast(e.message ?: "تعذر إكمال التحويل")
-            } finally {
-                isFolderConvertingActive = false
-                convertJob = null
-            }
+                convertStatusText = "تعذر إكمال التحويل"; FolderConversionNotification.showFailed(context, e.message ?: "حدث خطأ"); toast(e.message ?: "تعذر إكمال التحويل")
+            } finally { isFolderConvertingActive = false; convertJob = null }
         }
     }
 
@@ -514,9 +469,11 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                                 webpFps = it
                                 SettingsManager.setWebpFps(context, it)
                             },
+                            selectedFormats = selectedConvertFormats,
+                            onFormatToggle = { format -> selectedConvertFormats = if (format in selectedConvertFormats) selectedConvertFormats - format else selectedConvertFormats + format },
                             onPickFolderClick = {
-                                browserMode = BrowserMode.PICK_CONVERT_FOLDER
-                                browserOpen = true
+                                if (selectedConvertFormats.isEmpty()) toast("حدد صيغة GIF أو WebP أولاً")
+                                else { browserMode = BrowserMode.PICK_CONVERT_FOLDER; browserOpen = true }
                             }
                         )
                     }
@@ -618,7 +575,9 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                                     if (selectedUris.isNotEmpty()) startWebpConversion(selectedUris, chosen)
                                 }
                                 BrowserMode.PICK_CONVERT_FOLDER -> {
-                                    startFolderConversion(chosen, isUri)
+                                    val formats = selectedConvertFormats.toSet()
+                                    if (formats.isEmpty()) toast("حدد صيغة GIF أو WebP أولاً")
+                                    else startFolderConversion(chosen, isUri, formats)
                                 }
                                 BrowserMode.PICK_WHATSAPP_FOLDER -> {
                                     whatsAppFolderPath = chosen
@@ -858,88 +817,25 @@ fun ConvertStickersScreen(
     fps: Int,
     onQualityChange: (Int) -> Unit,
     onFpsChange: (Int) -> Unit,
+    selectedFormats: Set<String>,
+    onFormatToggle: (String) -> Unit,
     onPickFolderClick: () -> Unit
 ) {
     var showSettingsDialog by remember { mutableStateOf(false) }
 
     Column(
-        Modifier
-            .fillMaxSize()
-            .padding(top = 78.dp, start = 14.dp, end = 14.dp, bottom = 14.dp)
-            .verticalScroll(rememberScrollState()),
+        Modifier.fillMaxSize().padding(top = 78.dp, start = 14.dp, end = 14.dp, bottom = 14.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. الزر البيضاوي الكبير (فتح مجلد للتحويل)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(82.dp)
-                .clip(Blob2Shape)
-                .background(BlobGradient)
-                .clickable(enabled = !isConverting) { onPickFolderClick() },
-            contentAlignment = Alignment.Center
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.Default.FolderOpen, null, tint = Color.White, modifier = Modifier.size(24.dp))
-                Text("فتح مجلد للتحويل", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            }
-        }
-
-        // 2. زر إعدادات التحويل الدائري (أسفل الزر البيضاوي جهة اليمين)
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Start
-        ) {
-            IconButton(
-                onClick = { showSettingsDialog = true },
-                enabled = !isConverting,
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(TealGradient)
-            ) {
-                Icon(Icons.Default.Tune, "إعدادات التحويل", tint = Color.White, modifier = Modifier.size(22.dp))
-            }
-        }
-
-        // 3. شريط التقدم والدائرة (الخط الأخضر والدائرة الخضراء للنسبة)
-        Card(
-            Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, Color(0x33FFE096))
-        ) {
-            Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // شريط التقدم بنفس ترتيب وأبعاد شاشة التحميل
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = CardGlassBackground), shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0x33FFE096))) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     BoxWithConstraints(Modifier.fillMaxWidth().height(26.dp), contentAlignment = Alignment.CenterStart) {
-                        LinearProgressIndicator(
-                            progress = { progress / 100f },
-                            modifier = Modifier.fillMaxWidth().height(15.dp).clip(CircleShape),
-                            color = Color(0xFF00E5C3),
-                            trackColor = Color(0x88080C12)
-                        )
-                        Text(
-                            "🏃🏻",
-                            fontSize = 19.sp,
-                            modifier = Modifier.offset(x = (maxWidth - 24.dp) * (progress / 100f))
-                        )
+                        LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth().height(15.dp).clip(CircleShape), color = Color(0xFF00E5C3), trackColor = Color(0x88080C12))
+                        Text("🏃🏻", fontSize = 19.sp, modifier = Modifier.offset(x = (maxWidth - 24.dp) * (progress / 100f)))
                     }
-                    Text(
-                        text = statusText,
-                        color = Color(0xFF9FF7E8),
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Text(statusText, color = Color(0xFF9FF7E8), fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-
-                // دائرة النسبة على يسار الشريط مثل شاشة التحميل
                 Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
                     Canvas(Modifier.fillMaxSize()) {
                         drawCircle(Color(0xFF1B2B3E), style = Stroke(5.dp.toPx()))
@@ -949,49 +845,43 @@ fun ConvertStickersScreen(
                 }
             }
         }
-
-        // 4. مربع السجل الصغير (مطابق لسجل شاشة التحميل: ارتفاع 225dp ونفس أسلوب العرض والخطوط)
         val listState = rememberLazyListState()
-        LaunchedEffect(logs.size) {
-            if (logs.isNotEmpty()) listState.animateScrollToItem(logs.size - 1)
-        }
-        Card(
-            Modifier
-                .fillMaxWidth()
-                .height(225.dp),
-            colors = CardDefaults.cardColors(containerColor = CardGlassBackground),
-            shape = RoundedCornerShape(15.dp),
-            border = BorderStroke(1.dp, Color(0x22FFFFFF))
-        ) {
+        LaunchedEffect(logs.size) { if (logs.isNotEmpty()) listState.animateScrollToItem(logs.size - 1) }
+        Card(Modifier.fillMaxWidth().height(225.dp), colors = CardDefaults.cardColors(containerColor = CardGlassBackground), shape = RoundedCornerShape(15.dp), border = BorderStroke(1.dp, Color(0x22FFFFFF))) {
             Column(Modifier.padding(8.dp)) {
-                Text(
-                    text = "سجل التحويل",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    color = Color.White,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Text("سجل التحويل", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 HorizontalDivider(color = Color(0x1FFFFFFF), modifier = Modifier.padding(vertical = 4.dp))
                 LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
-                    items(logs) { e ->
-                        Text(
-                            text = "${if (e.success) "✓" else "✕"} ${e.label}",
-                            fontSize = 11.sp,
-                            color = if (e.success) SuccessGreen else ErrorPink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    items(logs) { e -> Text("${if (e.success) "✓" else "✕"} ${e.label}", fontSize = 11.sp, color = if (e.success) SuccessGreen else ErrorPink, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 HorizontalDivider(color = Color(0x1FFFFFFF), modifier = Modifier.padding(vertical = 4.dp))
-                Text(
-                    text = "نجح $okCount · فشل $failCount",
-                    fontSize = 11.sp,
-                    color = Color.LightGray,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Text("نجح $okCount · فشل $failCount", fontSize = 11.sp, color = Color.LightGray, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        // نفس زر فتح المجلد الأصلي ونفس callback للمتصفح الداخلي، بعد نقله للأسفل
+        Box(Modifier.fillMaxWidth().height(76.dp).clip(Blob2Shape).background(BlobGradient).clickable(enabled = !isConverting) { onPickFolderClick() }, contentAlignment = Alignment.Center) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.FolderOpen, null, tint = Color.White, modifier = Modifier.size(24.dp))
+                Text("فتح مجلد للتحويل", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf("GIF", "WebP").forEach { format ->
+                val selected = format in selectedFormats
+                Box(Modifier.weight(1f).height(54.dp).clip(RoundedCornerShape(16.dp))
+                    .background(if (selected) Color(0xFF00BFA5) else Color(0xFF263447))
+                    .border(1.5.dp, if (selected) Color(0xFF7CFFE8) else Color(0x557F9BB8), RoundedCornerShape(16.dp))
+                    .clickable(enabled = !isConverting) { onFormatToggle(format) }, contentAlignment = Alignment.Center) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        if (selected) Icon(Icons.Default.CheckCircle, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text(format, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+            IconButton(onClick = { showSettingsDialog = true }, enabled = !isConverting, modifier = Modifier.size(46.dp).clip(CircleShape).background(TealGradient)) {
+                Icon(Icons.Default.Tune, "إعدادات التحويل", tint = Color.White, modifier = Modifier.size(22.dp))
             }
         }
     }
