@@ -32,7 +32,7 @@ data class DownloadProgressState(
     val queue: List<PackQueueItem> = emptyList()
 )
 
-private data class DownloadedTemp(val uid: String, val path: String, val tmp: File)
+private data class DownloadedTemp(val uid: String, val path: String, val tmp: File?)
 
 class TelegramDownloadService : Service() {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -130,19 +130,10 @@ class TelegramDownloadService : Service() {
             val stickers = res.getJSONObject("result").getJSONArray("stickers")
             val total = stickers.length()
             if (total == 0) throw IllegalStateException("الحزمة فارغة")
-            // عند طلب JSON فقط، نحتاج ملفات TGS المتحركة فقط؛ لا ننزّل الصور الثابتة أو WEBM.
-            // إذا طُلب الأصل أيضًا، ننزّل كل الصيغ للحفاظ على الحزمة الأصلية كاملة.
-            val downloadIndices = (0 until total).filter { idx ->
-                if (item.saveOriginal || !item.saveJson) true
-                else {
-                    val sticker = stickers.getJSONObject(idx)
-                    sticker.optString("format") == "animated" || sticker.optBoolean("is_animated")
-                }
-            }
-            if (downloadIndices.isEmpty()) {
-                throw IllegalStateException("لا توجد ملصقات TGS متحركة للتحويل إلى JSON")
-            }
-            val downloadTotal = downloadIndices.size
+            // نفحص مسار كل ملف عبر getFile، ثم ننزّل ملفات TGS فقط عند طلب JSON دون الأصل.
+            // لا نعتمد على نوع الملصق (ثابت/متحرك) في بيانات الحزمة؛ الامتداد الفعلي هو الفيصل.
+            val downloadIndices = (0 until total).toList()
+            val downloadTotal = total
             val safe = item.packName.replace(Regex("[^A-Za-z0-9_-]"), "_")
             val jOut = if (item.saveJson) ensureSub(jDest, safe) else null
             val oOut = if (item.saveOriginal) ensureSub(oDest, safe) else null
@@ -159,8 +150,16 @@ class TelegramDownloadService : Service() {
                 val futures = batch.map { d ->
                     cvPool.submit(Runnable {
                         try {
-                            val b = d.tmp.readBytes()
                             val ext = d.path.substringAfterLast('.', "tgs").lowercase()
+                            // غير TGS يُستبعد قبل تنزيل محتوى الملف؛ نكتفي بتسجيل التجاوز.
+                            if (d.tmp == null) {
+                                if (item.saveJson) synchronized(cvLogs) {
+                                    cvOk++
+                                    cvLogs.add(LogEntry("${d.uid}.$ext (تجاوز)", true))
+                                }
+                                return@Runnable
+                            }
+                            val b = d.tmp.readBytes()
                             // حفظ الحزم الأصلية كما هي دائماً
                             if (item.saveOriginal && oOut != null) {
                                 saveBytes(oOut, "${d.uid}.$ext", b)
@@ -180,7 +179,7 @@ class TelegramDownloadService : Service() {
                             }
                         } catch (_: Exception) {
                             if (item.saveJson) synchronized(cvLogs) { cvFail++; cvLogs.add(LogEntry("${d.uid}.json", false)) }
-                        } finally { d.tmp.delete() }
+                        } finally { d.tmp?.delete() }
                     })
                 }
                 futures.forEach { it.get() }
@@ -203,7 +202,10 @@ class TelegramDownloadService : Service() {
                                 val fileId = st.getString("file_id")
                                 val fileInfoUrl = "https://api.telegram.org/bot$token/getFile?file_id=$fileId"
                                 val path = JSONObject(httpGet(fileInfoUrl)).getJSONObject("result").getString("file_path")
-                                val ext = path.substringAfterLast('.', "tgs")
+                                val ext = path.substringAfterLast('.', "tgs").lowercase()
+                                if (item.saveJson && !item.saveOriginal && ext != "tgs") {
+                                    return@Callable DownloadedTemp(uid, path, null)
+                                }
                                 val tempFile = File.createTempFile("tg_", ".$ext", cacheDir)
                                 tmpRef = tempFile
                                 val fileUrl = "https://api.telegram.org/file/bot$token/$path"
@@ -233,13 +235,13 @@ class TelegramDownloadService : Service() {
                     val pct = ((dlOk + dlFail + if (item.saveJson) cvOk + cvFail else 0) * 100 / denom.coerceAtLeast(1)).coerceIn(1, 99)
                     updateProgNotif("${item.packName} ($dlOk/$downloadTotal)", pct)
                     progressState.value = progressState.value.copy(progress = pct, dlOk = dlOk, dlFail = dlFail, dlLog = dlLogs.toList())
-                    if (buf.size >= 30 || (dlOk + dlFail) >= total) flush()
+                    if (buf.size >= 30 || (dlOk + dlFail) >= downloadTotal) flush()
                 }
                 if (buf.isNotEmpty() && !cancelFlag) flush()
             } finally {
                 dlPool.shutdownNow()
                 cvPool.shutdownNow()
-                buf.forEach { it.tmp.delete() }
+                buf.forEach { it.tmp?.delete() }
             }
 
             if (!cancelFlag && dlOk > 0) {
