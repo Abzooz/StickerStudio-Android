@@ -156,7 +156,6 @@ object JsonToWebpConverter {
         val canvas = Canvas(bitmap)
 
         try {
-            // للملصقات الثابتة (إطار واحد)
             if (lottieFrames <= 1.5f) {
                 onFrameProgress(1, 1)
                 canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
@@ -166,28 +165,22 @@ object JsonToWebpConverter {
                 canvas.scale(scale, scale)
                 drawable.draw(canvas)
                 canvas.restore()
-                return compressStillWebp(bitmap, quality.coerceIn(50, 85))
+                return compressStillWebp(bitmap, 75)
             }
 
-            // [الحل السحري]: ضبط الإطارات الذكي للحفاظ على السرعة 100% وتفادي تضخم الحجم
-            // نأخذ معدل إطارات رشيق يضمن عدم تجاوز 24 إطاراً كحد أقصى
-            val calculatedFrames = ((durationMs * 16L) / 1000L).toInt()
-            val frameCount = calculatedFrames.coerceIn(14, 24)
+            // [السرعة الطبيعية والسلسة]: ضبط معدل إطارات حقيقي (18 إلى 20 إطاراً بالثانية)
+            // يجعل مدة كل إطار حوالي 50ms فقط فتكون الحركة سريعة وانسيابية كالأصل تماماً
+            val fpsRate = 18L
+            val frameCount = ((durationMs * fpsRate) / 1000L).toInt().coerceIn(18, 50)
+            val frameDurationMs = (durationMs.toDouble() / frameCount).roundToInt().coerceAtLeast(16)
 
-            // توزيع زمن الإطارات بدقة متناهية لتطابق مدة الحركة الأصلية بالمللي ثانية
-            val frameDurationMs = (durationMs.toDouble() / frameCount).roundToInt().coerceAtLeast(20)
-
-            // جودة ممتازة تحافظ على نقاء الألوان
-            var activeQuality = if (quality in 40..75) quality else 68
-
-            fun encodePass(q: Int, totalFrames: Int): ByteArray {
+            fun encodeFrames(q: Int, totalFrames: Int): ByteArray {
                 val encodedFrames = ArrayList<Pair<ByteArray, Int>>(totalFrames)
-                val stepDuration = (durationMs.toDouble() / totalFrames).roundToInt().coerceAtLeast(20)
+                val stepDur = (durationMs.toDouble() / totalFrames).roundToInt().coerceAtLeast(16)
 
                 for (i in 0 until totalFrames) {
                     onFrameProgress(i + 1, totalFrames)
                     canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
-                    // تقدم منتظم يضمن حركة سلسة وسريعة كالأصل
                     drawable.progress = (i.toFloat() / totalFrames.toFloat()).coerceIn(0f, 1f)
                     canvas.save()
                     canvas.translate(dx, dy)
@@ -195,23 +188,20 @@ object JsonToWebpConverter {
                     drawable.draw(canvas)
                     canvas.restore()
 
-                    encodedFrames.add(compressStillWebp(bitmap, q) to stepDuration)
+                    encodedFrames.add(compressStillWebp(bitmap, q) to stepDur)
                 }
                 return muxAnimatedWebp(size, size, encodedFrames)
             }
 
-            var webpBytes = encodePass(activeQuality, frameCount)
+            // جودة متوازنة (45%) تضمن بقاء الحجم أقل من 500KB حتى مع كثرة الإطارات السريعة
+            var outputBytes = encodeFrames(45, frameCount)
 
-            // [نظام الأمان التلقائي لواتساب]: التأكد الصارم أن الحجم أقل من 480KB
-            // إذا كان الملصق معقداً جداً وتجاوز 480KB، يتم ضبطه آلياً ليكون مقبولاً في واتساب
-            if (webpBytes.size > 480 * 1024) {
-                // جولة تحسين ثانية سريعة جداً تضمن قبول واتساب بدون التأثير على الحركة
-                activeQuality = 52
-                val safeFrameCount = (frameCount - 4).coerceAtLeast(14)
-                webpBytes = encodePass(activeQuality, safeFrameCount)
+            // صمام أمان لواتساب: إذا كان الملصق معقداً جداً وتجاوز 480KB، نقوم بخفض طفيف للجودة
+            if (outputBytes.size > 480 * 1024) {
+                outputBytes = encodeFrames(36, frameCount)
             }
 
-            return webpBytes
+            return outputBytes
 
         } finally {
             bitmap.recycle()
