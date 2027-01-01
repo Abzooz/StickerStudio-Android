@@ -81,6 +81,7 @@ fun AppNavigation(onFinishApp: () -> Unit) {
     val scope = rememberCoroutineScope()
     val navStack = remember { mutableStateListOf(ScreenType.HOME) }
     var currentFolder by remember { mutableStateOf("") }
+    var whatsAppFolderPath by remember { mutableStateOf("") }
     var isFavGrid by remember { mutableStateOf(false) }
     var viewerItems by remember { mutableStateOf<List<StickerFileItem>>(emptyList()) }
     val folderGridState = rememberLazyGridState()
@@ -131,6 +132,10 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                 if (navStack.lastOrNull() != ScreenType.SINGLE_VIEWER) navStack.add(ScreenType.SINGLE_VIEWER)
             }
         }
+    }
+
+    val whatsappLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        toast("تمت العملية مع واتساب")
     }
 
     val convertPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -388,7 +393,26 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                         ScreenType.HOME -> HomeScreen(
                             onDownload = { navStack.add(ScreenType.TELEGRAM_DOWNLOAD) },
                             onConvert = { navStack.add(ScreenType.CONVERT) },
-                            onGallery = { navStack.add(ScreenType.GALLERY) }
+                            onGallery = { navStack.add(ScreenType.GALLERY) },
+                            onUseStickers = { navStack.add(ScreenType.USE_STICKERS) }
+                        )
+                        ScreenType.USE_STICKERS -> UseStickersScreen(
+                            onSelectWhatsApp = {
+                                browserMode = BrowserMode.PICK_WHATSAPP_FOLDER
+                                browserOpen = true
+                            }
+                        )
+                        ScreenType.WHATSAPP_PACKS -> WhatsAppPacksScreen(
+                            folderPath = whatsAppFolderPath,
+                            onToast = toast,
+                            onInstallPack = { pack ->
+                                try {
+                                    val intent = WhatsAppStickerBridge.createInstallIntent(context, pack)
+                                    whatsappLauncher.launch(intent)
+                                } catch (_: Exception) {
+                                    toast("تطبيق واتساب غير مثبت على جهازك")
+                                }
+                            }
                         )
                         ScreenType.TELEGRAM_DOWNLOAD -> TelegramDownloadScreen(toast)
                         ScreenType.GALLERY -> GalleryScreen(
@@ -467,6 +491,8 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                     }
 
                     val title = when (screen) {
+                        ScreenType.USE_STICKERS -> "استخدام الملصقات"
+                        ScreenType.WHATSAPP_PACKS -> "حزم ملصقات واتساب"
                         ScreenType.TELEGRAM_DOWNLOAD -> "تحميل ملصقات تيليجرام"
                         ScreenType.GALLERY -> "معرض الملصقات"
                         ScreenType.FOLDER_GRID -> if (isFavGrid) "الملصقات المفضلة" else SettingsManager.getFolderDisplayName(currentFolder)
@@ -562,6 +588,10 @@ fun AppNavigation(onFinishApp: () -> Unit) {
                                 }
                                 BrowserMode.PICK_CONVERT_FOLDER -> {
                                     startFolderConversion(chosen, isUri)
+                                }
+                                BrowserMode.PICK_WHATSAPP_FOLDER -> {
+                                    whatsAppFolderPath = chosen
+                                    navStack.add(ScreenType.WHATSAPP_PACKS)
                                 }
                             }
                         }
@@ -986,7 +1016,7 @@ fun ConvertStickersScreen(
 }
 
 @Composable
-fun HomeScreen(onDownload: () -> Unit, onConvert: () -> Unit, onGallery: () -> Unit) {
+fun HomeScreen(onDownload: () -> Unit, onConvert: () -> Unit, onGallery: () -> Unit, onUseStickers: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
