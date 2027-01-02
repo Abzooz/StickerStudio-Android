@@ -2450,28 +2450,33 @@ fun WhatsAppPacksScreen(
                                     Text("${pack.stickerFiles.size} ملصقاً (اضغط للعرض)", color = Color(0xFF5EEAD4), fontSize = 11.5.sp)
                                 }
 
-                                IconButton(
-                                    onClick = {
-                                        editingPack = pack
-                                        editNameInput = pack.name
-                                    },
-                                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x22FFFFFF))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Default.Edit, "تعديل", tint = Color.White, modifier = Modifier.size(17.dp))
-                                }
+                                    IconButton(
+                                        onClick = {
+                                            editingPack = pack
+                                            editNameInput = pack.name
+                                        },
+                                        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x22FFFFFF))
+                                    ) {
+                                        Icon(Icons.Default.Edit, "تعديل", tint = Color.White, modifier = Modifier.size(17.dp))
+                                    }
 
-                                IconButton(
-                                    onClick = { deletePackConfirm = pack },
-                                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x22EF4444))
-                                ) {
-                                    Icon(Icons.Default.Delete, "حذف الحزمة", tint = Color(0xFFFF8293), modifier = Modifier.size(17.dp))
-                                }
+                                    IconButton(
+                                        onClick = { deletePackConfirm = pack },
+                                        modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Color(0x22EF4444))
+                                    ) {
+                                        Icon(Icons.Default.Delete, "حذف الحزمة", tint = Color(0xFFFF8293), modifier = Modifier.size(17.dp))
+                                    }
 
-                                IconButton(
-                                    onClick = { onInstallPack(pack) },
-                                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF25D366))
-                                ) {
-                                    Icon(Icons.Default.Add, "إضافة لواتساب", tint = Color.White, modifier = Modifier.size(20.dp))
+                                    IconButton(
+                                        onClick = { onInstallPack(pack) },
+                                        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF25D366))
+                                    ) {
+                                        Icon(Icons.Default.Add, "إضافة لواتساب", tint = Color.White, modifier = Modifier.size(20.dp))
+                                    }
                                 }
                             }
                         }
